@@ -108,6 +108,11 @@ export async function authenticatedFetch(path, {timeoutMs = 8000, ...options} = 
         await refreshAccess();
         response = await fetchOnce();
     }
+    if (response.status === 403 && String(path).startsWith('/api/invoicing/')) {
+        // Notify the invoice shell without consuming the caller's error body or clearing its draft.
+        const error = await response.clone().json().catch(() => ({}));
+        if (error.code === 'SUBSCRIPTION_REQUIRED') window.dispatchEvent(new Event('subscription-required'));
+    }
     return response;
 }
 

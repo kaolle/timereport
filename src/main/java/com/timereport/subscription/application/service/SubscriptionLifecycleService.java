@@ -2,12 +2,11 @@ package com.timereport.subscription.application.service;
 
 import com.timereport.subscription.application.port.in.MaintainSubscriptions;
 import com.timereport.subscription.application.port.in.ProcessSubscriptionEvents;
+import com.timereport.subscription.application.port.in.RefreshSubscription;
 import com.timereport.subscription.application.port.in.SubscriptionRenewalReminders;
 import com.timereport.subscription.application.port.out.*;
 import com.timereport.subscription.domain.*;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Coordinates authoritative billing reads inside the same account lock as local writes. */
-public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, MaintainSubscriptions {
+public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, MaintainSubscriptions, RefreshSubscription {
     private static final System.Logger LOG = System.getLogger(SubscriptionLifecycleService.class.getName());
     private final SubscriptionLifecycleRepository repository;
     private final SubscriptionLifecycleGateway billing;
@@ -24,17 +23,19 @@ public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, 
     private final SubscriptionAccountEmail accounts;
     private final SubscriptionRenewalReminders reminders;
     private final Clock clock;
+    private final SubscriptionCustomerMail customerMail;
     private final Duration gracePeriod;
 
     public SubscriptionLifecycleService(SubscriptionLifecycleRepository repository, SubscriptionLifecycleGateway billing,
                                         SubscriptionPriceRepository prices, SubscriptionAccountEmail accounts,
-                                        SubscriptionRenewalReminders reminders, Clock clock, Duration gracePeriod) {
+                                        SubscriptionRenewalReminders reminders, SubscriptionCustomerMail customerMail, Clock clock, Duration gracePeriod) {
         this.repository = Objects.requireNonNull(repository);
         this.billing = Objects.requireNonNull(billing);
         this.prices = Objects.requireNonNull(prices);
         this.accounts = Objects.requireNonNull(accounts);
         this.reminders = Objects.requireNonNull(reminders);
         this.clock = Objects.requireNonNull(clock);
+        this.customerMail = Objects.requireNonNull(customerMail);
         this.gracePeriod = Objects.requireNonNull(gracePeriod);
         if (gracePeriod.isNegative() || gracePeriod.isZero() || gracePeriod.compareTo(Duration.ofDays(30)) > 0)
             throw new IllegalArgumentException("Invalid subscription grace period");
@@ -58,7 +59,7 @@ public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, 
                 var remote = billing.fetch(link.subscriptionId());
                 if (!link.customerId().equals(remote.customerId()))
                     throw new SubscriptionBillingUnavailable("Betalningshändelsens kundkoppling stämmer inte.");
-                result = synchronize(account.get(), remote).managed()
+                result = synchronize(account.get(), remote, event.type()).managed()
                         ? BillingEventResult.PROCESSED : BillingEventResult.IGNORED;
             } else {
                 result = BillingEventResult.IGNORED;
@@ -103,6 +104,12 @@ public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, 
         return new MaintenanceResult(checked, failed, queued, terminated);
     }
 
+    @Override
+    public void refresh(UUID accountId) {
+        Objects.requireNonNull(accountId);
+        repository.locked(accountId, () -> synchronizeAccount(accountId));
+    }
+
     private AccountOutcome synchronizeAccount(UUID accountId) {
         var customer = repository.customerId(accountId);
         if (customer.isEmpty()) return new AccountOutcome(0, 0);
@@ -113,14 +120,14 @@ public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, 
             var remote = billing.fetch(id);
             if (!customer.get().equals(remote.customerId()))
                 throw new SubscriptionBillingUnavailable("Abonnemangets kundkoppling stämmer inte.");
-            var outcome = synchronize(accountId, remote);
+            var outcome = synchronize(accountId, remote, null);
             queued += outcome.reminders();
             if (outcome.terminated()) terminated++;
         }
         return new AccountOutcome(queued, terminated);
     }
 
-    private SyncOutcome synchronize(UUID accountId, BillingSubscription remote) {
+    private SyncOutcome synchronize(UUID accountId, BillingSubscription remote, String eventType) {
         var now = clock.instant();
         var model = managedPrice(accountId, remote);
         if (model == null) {
@@ -233,7 +240,40 @@ public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, 
         repository.resolveCheckout(accountId, remote.checkoutAttemptId(), remote.id(), now);
         int queued = synchronizeReminders(accountId, remote, model,
                 state == SubscriptionState.ACTIVE && !remote.cancelAtPeriodEnd() && !agreement.terminal(), now);
+        synchronizeCustomerNotices(previous, agreement, remote, paidUntil, overdue, terminate, eventType, now);
         return new SyncOutcome(true, queued, terminate);
+    }
+
+    private void synchronizeCustomerNotices(SubscriptionAgreement previous, SubscriptionAgreement agreement,
+                                            BillingSubscription remote, Instant paidUntil, boolean overdue,
+                                            boolean terminated, String eventType, Instant now) {
+        boolean cancellation = remote.cancelAtPeriodEnd() || remote.state() == BillingSubscription.State.CANCELED;
+        if (terminated) {
+            customerMail.cancelPaymentProblems(agreement.accountId());
+            queueNotice(agreement, SubscriptionNotice.Kind.ENDED_UNPAID, paidUntil, now);
+        } else if (cancellation) {
+            customerMail.cancelPaymentProblems(agreement.accountId());
+            if (previous == null || !previous.cancelAtPeriodEnd() && previous.state() != SubscriptionState.CANCELED)
+                queueNotice(agreement, SubscriptionNotice.Kind.CANCELLATION, paidUntil, now);
+        } else if (overdue || "invoice.payment_failed".equals(eventType)
+                || "invoice.payment_action_required".equals(eventType)) {
+            // A delayed failure event cannot report an already recovered, paid period as unpaid.
+            boolean paidCurrentPeriod = paidUntil != null && remote.periodEnd() != null
+                    && !paidUntil.isBefore(remote.periodEnd());
+            if (overdue || !paidCurrentPeriod) queueNotice(agreement, SubscriptionNotice.Kind.PAYMENT_PROBLEM, paidUntil, now);
+        } else if (agreement.state() == SubscriptionState.ACTIVE) {
+            customerMail.cancelPaymentProblems(agreement.accountId());
+        }
+    }
+
+    private void queueNotice(SubscriptionAgreement agreement, SubscriptionNotice.Kind kind,
+                             Instant paidUntil, Instant now) {
+        String key = agreement.accountId() + "|" + agreement.subscriptionId() + "|" + kind + "|" + agreement.periodEnd();
+        UUID id = UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var notice = new SubscriptionNotice(id, agreement.accountId(), agreement.subscriptionId(), kind,
+                agreement.plan(), paidUntil, agreement.graceUntil());
+        // The journal and encrypted outbox participate in the account transaction. A mail failure rolls both back.
+        if (repository.claimNotice(notice, now)) customerMail.queue(notice, accounts.email(agreement.accountId()));
     }
 
     private SubscriptionPriceModel managedPrice(UUID accountId, BillingSubscription remote) {
@@ -250,10 +290,8 @@ public class SubscriptionLifecycleService implements ProcessSubscriptionEvents, 
 
     private int synchronizeReminders(UUID accountId, BillingSubscription remote, SubscriptionPriceModel model,
                                      boolean renewing, Instant now) {
-        BigDecimal gross = model.vatInclusive() ? model.amount() : model.amount()
-                .multiply(BigDecimal.ONE.add(model.vatPercent().movePointLeft(2))).setScale(2, RoundingMode.HALF_UP);
         var context = RenewalReminderContext.builder().accountId(accountId).subscriptionId(remote.id())
-                .plan(model.plan()).renewalAt(remote.periodEnd()).amountIncludingVat(gross)
+                .plan(model.plan()).renewalAt(remote.periodEnd()).amountIncludingVat(model.totalIncludingVat())
                 .recipientEmail(accounts.email(accountId)).renewing(renewing)
                 .ownerAccess(repository.ownerAccess(accountId)).build();
         return reminders.sync(context, now);

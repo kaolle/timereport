@@ -41,11 +41,37 @@ class StripeWebhookLifecycleHttpTest {
     @Inject DataSource dataSource;
     @Inject AuthTestSupport auth;
     @InjectMock SubscriptionLifecycleGateway gateway;
+    @InjectMock com.timereport.subscription.application.port.out.SubscriptionCustomerMail customerMail;
     private final long eventCreated = Instant.now().getEpochSecond();
 
     @BeforeEach
     void resetGateway() {
-        reset(gateway);
+        reset(gateway, customerMail);
+    }
+
+    @Test
+    void manualRefreshRecoversCheckoutWithoutWebhookForOnlyTheAuthenticatedAccount() throws Exception {
+        var buyer = new Fixture();
+        var other = new Fixture();
+        when(gateway.subscriptionIds(buyer.customer)).thenReturn(List.of(buyer.subscription));
+        when(gateway.fetch(buyer.subscription)).thenReturn(buyer.remote(false, buyer.account,
+                buyer.attempt, buyer.session, buyer.customer));
+
+        for (int retry = 0; retry < 2; retry++) {
+            given().auth().oauth2(buyer.login.accessToken()).post("/api/subscription/refresh").then().statusCode(200)
+                    .header("Cache-Control", "no-store")
+                    .body("status", equalTo("ACTIVE"), "plan", equalTo("MONTHLY"),
+                            "currentPrice.totalIncludingVat", equalTo(61.25f), "entitled", equalTo(true),
+                            "paidUntil", equalTo(buyer.end.toString()), "nextBillingAt", equalTo(buyer.end.toString()));
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM subscription_paid_periods WHERE account_id=?", buyer.account));
+        assertEquals(0, count("SELECT COUNT(*) FROM subscription_paid_periods WHERE account_id=?", other.account));
+        org.mockito.Mockito.verify(gateway, org.mockito.Mockito.never()).subscriptionIds(other.customer);
+
+        when(gateway.subscriptionIds(buyer.customer)).thenThrow(
+                new com.timereport.subscription.application.service.SubscriptionBillingUnavailable("Stripe kunde inte nås."));
+        given().auth().oauth2(buyer.login.accessToken()).post("/api/subscription/refresh").then().statusCode(503)
+                .body("message", equalTo("Stripe kunde inte nås."));
     }
 
     @Test
@@ -59,7 +85,8 @@ class StripeWebhookLifecycleHttpTest {
         post(event, "invoice.paid", fixture.invoiceId).then().statusCode(200).body("status", equalTo("PROCESSED"));
         given().auth().oauth2(fixture.login.accessToken()).get("/api/subscription").then().statusCode(200)
                 .body("status", equalTo("ACTIVE"), "entitled", equalTo(true), "ownerAccess", equalTo(false),
-                        "paidUntil", equalTo(fixture.end.toString()));
+                        "paidUntil", equalTo(fixture.end.toString()),
+                        "currentPrice.totalIncludingVat", equalTo(61.25f));
         post(event, "invoice.paid", fixture.invoiceId).then().statusCode(200).body("status", equalTo("DUPLICATE"));
         assertEquals(1, count("SELECT COUNT(*) FROM subscription_paid_periods WHERE account_id=?", fixture.account));
         assertEquals(1, count("SELECT COUNT(*) FROM subscription_checkout_attempts "
@@ -146,6 +173,28 @@ class StripeWebhookLifecycleHttpTest {
                     .state(canceled ? BillingSubscription.State.CANCELED : BillingSubscription.State.ACTIVE)
                     .periodStart(start).periodEnd(end).endedAt(canceled ? now : null).invoices(List.of(paid)).build();
         }
+    }
+
+    @Test
+    void cancellationNoticeAndStateRollBackTogetherAndRetryQueuesOnlyOnce() throws Exception {
+        var fixture = new Fixture();
+        when(gateway.locate(any())).thenReturn(new BillingEventLink(fixture.customer, fixture.subscription, null));
+        when(gateway.fetch(fixture.subscription)).thenReturn(fixture.remote(false, fixture.account,
+                fixture.attempt, fixture.session, fixture.customer));
+        post("evt_" + UUID.randomUUID(), "invoice.paid", fixture.invoiceId).then().statusCode(200);
+        when(gateway.fetch(fixture.subscription)).thenReturn(fixture.remote(true, fixture.account,
+                fixture.attempt, fixture.session, fixture.customer));
+        org.mockito.Mockito.doThrow(new IllegalStateException("Queue unavailable"))
+                .when(customerMail).queue(any(), any());
+        String event = "evt_" + UUID.randomUUID();
+        post(event, "customer.subscription.deleted", fixture.subscription).then().statusCode(500);
+        assertEquals(0, count("SELECT COUNT(*) FROM subscription_customer_notices WHERE account_id=?", fixture.account));
+        assertEquals(1, count("SELECT COUNT(*) FROM subscription_agreements WHERE account_id=? AND status='ACTIVE'", fixture.account));
+        reset(customerMail);
+        post(event, "customer.subscription.deleted", fixture.subscription).then().statusCode(200);
+        post("evt_" + UUID.randomUUID(), "customer.subscription.deleted", fixture.subscription).then().statusCode(200);
+        assertEquals(1, count("SELECT COUNT(*) FROM subscription_customer_notices WHERE account_id=?", fixture.account));
+        org.mockito.Mockito.verify(customerMail, org.mockito.Mockito.times(1)).queue(any(), org.mockito.ArgumentMatchers.eq(fixture.login.email()));
     }
 
     private void execute(String sql, Object... values) throws SQLException {

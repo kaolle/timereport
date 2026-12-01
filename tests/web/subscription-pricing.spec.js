@@ -4,7 +4,7 @@ const admin = {accountId: '88888888-8888-4888-8888-888888888888', email: 'admin@
 
 async function setup(page, context, {administrator = true, cachedAdmin = false} = {}) {
     const account = administrator ? admin : {...admin, roles: ['user']};
-    const state = {models: [], creates: [], activations: [], reads: 0, createFailures: 0, forbidden: false};
+    const state = {models: [], creates: [], activations: [], reads: 0, createFailures: 0, activationFailures: 0, forbidden: false};
     if (cachedAdmin) await page.addInitScript(account => {
         localStorage.setItem('timereport-account', JSON.stringify(account));
     }, admin);
@@ -22,6 +22,8 @@ async function setup(page, context, {administrator = true, cachedAdmin = false} 
             if (path.endsWith('/activate')) {
                 const id = path.split('/').at(-2);
                 state.activations.push(id);
+                if (state.activationFailures-- > 0) return route.fulfill({status: 503,
+                    json: {message: 'Priset kunde inte aktiveras. Försök igen.'}});
                 const target = state.models.find(model => model.id === id);
                 state.models = state.models.map(model => model.plan === target.plan ? {...model, active: model.id === id} : model);
                 return route.fulfill({json: {...target, active: true}});
@@ -116,4 +118,70 @@ test('a revoked role closes administration without creating a price', async ({pa
     await expect(page.locator('#time-view')).toBeVisible();
     await expect(page.locator('#notice')).toContainText('Administratörsbehörighet saknas');
     expect(state.models).toHaveLength(0);
+});
+
+const existingPrice = {id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Standard Månad', plan: 'MONTHLY',
+    amount: 49, vatPercent: 25, vatInclusive: false, active: true, state: 'READY',
+    stripeProductId: 'prod_old', stripePriceId: 'price_old', stripeTaxRateId: 'txr_old'};
+
+test('selecting an existing price fills the editor and updating selects a new price without changing the old amount', async ({page, context}, testInfo) => {
+    const state = await setup(page, context);
+    state.models = [{...existingPrice}];
+    await openPricing(page);
+    await page.getByRole('button', {name: 'Redigera pris: Standard Månad', exact: true}).click();
+    await expect(page.locator('#subscription-price-name')).toHaveValue(existingPrice.name);
+    await expect(page.locator('#subscription-price-plan')).toHaveValue('MONTHLY');
+    await expect(page.locator('#subscription-price-amount')).toHaveValue('49');
+    await expect(page.locator('#subscription-price-vat')).toHaveValue('25');
+    await expect(page.locator('#subscription-price-inclusive')).not.toBeChecked();
+    await expect(page.locator('#subscription-price-form-title')).toHaveText('Redigera pris');
+    await expect(page.locator('#subscription-price-edit-help')).toBeVisible();
+    await page.locator('#subscription-price-amount').fill('79');
+    await expect(page.locator('#subscription-price-total')).toContainText('98,75');
+    await expect(page.locator('#subscription-price-create')).toHaveText('Uppdatera pris i Stripe');
+    await page.screenshot({path: testInfo.outputPath('edit-subscription-price-mobile.png'), fullPage: true});
+    await page.getByRole('button', {name: 'Uppdatera pris i Stripe', exact: true}).click();
+    await expect(page.locator('#subscription-price-status')).toContainText('Priset har uppdaterats för nya köp');
+    expect(state.creates).toHaveLength(1);
+    expect(state.creates[0]).toMatchObject({name: existingPrice.name, amount: 79, plan: 'MONTHLY', vatPercent: 25, vatInclusive: false});
+    expect(state.creates[0].id).not.toBe(existingPrice.id);
+    expect(state.activations).toEqual([state.creates[0].id]);
+    expect(state.models.find(model => model.id === existingPrice.id)).toMatchObject({amount: 49, stripePriceId: 'price_old', active: false});
+    expect(state.models.find(model => model.active)).toMatchObject({amount: 79});
+    await expect(page.locator('#subscription-price-create')).toHaveText('Skapa pris i Stripe');
+});
+
+test('clicking a price card opens editing and cancel returns to a blank new price', async ({page, context}) => {
+    const state = await setup(page, context);
+    state.models = [{...existingPrice, plan: 'YEARLY', amount: 499, vatInclusive: true}];
+    await openPricing(page);
+    await page.locator('.subscription-price-card p').click();
+    await expect(page.locator('#subscription-price-plan')).toHaveValue('YEARLY');
+    await expect(page.locator('#subscription-price-amount')).toHaveValue('499');
+    await expect(page.locator('#subscription-price-inclusive')).toBeChecked();
+    await page.getByRole('button', {name: 'Avbryt redigering'}).click();
+    await expect(page.locator('#subscription-price-name')).toHaveValue('');
+    await expect(page.locator('#subscription-price-amount')).toHaveValue('');
+    await expect(page.locator('#subscription-price-create')).toHaveText('Skapa pris i Stripe');
+    await expect(page.locator('#subscription-price-edit-help')).toBeHidden();
+    expect(state.creates).toHaveLength(0);
+    expect(state.activations).toHaveLength(0);
+});
+
+test('retrying activation after an update keeps the edit and reuses the same new price', async ({page, context}) => {
+    const state = await setup(page, context);
+    state.models = [{...existingPrice}];
+    state.activationFailures = 1;
+    await openPricing(page);
+    await page.getByRole('button', {name: 'Redigera pris: Standard Månad', exact: true}).click();
+    await page.locator('#subscription-price-amount').fill('59');
+    await page.getByRole('button', {name: 'Uppdatera pris i Stripe', exact: true}).click();
+    await expect(page.locator('#subscription-price-status')).toContainText('Priset kunde inte aktiveras');
+    await expect(page.locator('#subscription-price-amount')).toHaveValue('59');
+    await page.getByRole('button', {name: 'Uppdatera pris i Stripe', exact: true}).click();
+    await expect(page.locator('#subscription-price-status')).toContainText('Priset har uppdaterats');
+    expect(state.creates).toHaveLength(2);
+    expect(state.creates[0]).toEqual(state.creates[1]);
+    expect(state.models).toHaveLength(2);
+    expect(state.activations[0]).toBe(state.activations[1]);
 });

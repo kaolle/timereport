@@ -164,11 +164,13 @@
                 <p id="appearance-status" role="status" aria-live="polite"></p>
             </section>
             <h3>Abonnemangspriser</h3>
-            <p>Skapa priser i Stripes testmiljö och välj aktuellt pris för månads- och årsköp.
-                Ett nytt aktuellt pris gäller nya köp. Befintliga abonnemang behåller sitt pris.</p>
+            <p>Klicka på ett befintligt pris i listan för att redigera det, eller skapa ett nytt pris.
+                Uppdateringar gäller nya köp. Befintliga abonnemang behåller sitt pris.</p>
             <form id="subscription-price-form" class="billing-form">
                 <fieldset id="subscription-price-fields">
-                    <legend>Nytt pris</legend>
+                    <legend id="subscription-price-form-title">Nytt pris</legend>
+                    <p id="subscription-price-edit-help" class="field-help" hidden>Det uppdaterade priset används automatiskt för nya köp.
+                        Befintliga kunder behåller sitt tidigare pris.</p>
                     <div class="billing-grid">
                         <div class="field"><label for="subscription-price-name">Namn</label><input id="subscription-price-name" maxlength="100" required placeholder="Fakturering Standard"></div>
                         <div class="field"><label for="subscription-price-plan">Betalningsintervall</label><select id="subscription-price-plan"><option value="MONTHLY">Varje månad</option><option value="YEARLY">Varje år</option></select></div>
@@ -179,6 +181,7 @@
                     <p id="subscription-price-total" class="field-help" aria-live="polite"></p>
                 </fieldset>
                 <button id="subscription-price-create" type="submit" class="primary-button">Skapa pris i Stripe</button>
+                <button id="subscription-price-edit-cancel" type="button" class="secondary-button" hidden>Avbryt redigering</button>
             </form>
             <p id="subscription-price-status" role="status" aria-live="polite"></p>
             <button id="subscription-prices-refresh" type="button" class="secondary-button">Hämta priser</button>
@@ -189,16 +192,49 @@
             <p id="account-email"></p>
             <button id="reauth" type="button" class="text-button">Logga in igen</button>
             <button id="logout" type="button" class="secondary-button">Logga ut</button>
-            <section id="subscription-sandbox" class="subscription-sandbox" aria-labelledby="subscription-sandbox-title" hidden>
-                <h3 id="subscription-sandbox-title">Testa abonnemang</h3>
-                <p>Detta är Stripes testläge utan riktiga betalningar. Faktureringen är fortfarande begränsad under testperioden.</p>
-                <div class="tool-actions">
-                    <button id="subscription-buy-monthly" type="button" class="primary-button">Testa månadsabonnemang</button>
-                    <button id="subscription-buy-yearly" type="button" class="secondary-button">Testa årsabonnemang</button>
+            <section id="subscription-sandbox" class="subscription-sandbox" aria-labelledby="subscription-sandbox-title" tabindex="-1">
+                <h3 id="subscription-sandbox-title">Abonnemang</h3>
+                <p id="subscription-test-mode" class="field-help" hidden>Stripes testmiljö: inga riktiga pengar dras.</p>
+                <p id="subscription-sandbox-status" role="status" aria-live="polite"></p>
+                <div id="subscription-payment-pending" class="subscription-payment-pending" role="status" hidden>
+                    <strong>Pågående köp – betalningen behandlas</strong>
+                    <p>Vi väntar på betalningsbekräftelse. Fakturering öppnas när betalningen är bekräftad.
+                        Du behöver inte starta ett nytt köp.</p>
+                </div>
+                <dl id="subscription-details" class="subscription-details" hidden></dl>
+                <button id="subscription-show-prices" type="button" class="secondary-button" aria-expanded="false" aria-controls="subscription-offers subscription-price-help" hidden>Se nya priser</button>
+                <p id="subscription-price-help" class="field-help" hidden></p>
+                <p id="subscription-renewal-info" class="field-help" hidden>Betalas i förskott och förnyas automatiskt varje månad eller år.
+                    Säg upp via Hantera abonnemang före nästa förnyelse; din redan betalda åtkomst gäller till periodens slut.</p>
+                <div id="subscription-offers" class="subscription-offers" hidden>
+                    <article class="subscription-offer">
+                        <h4>Månadsabonnemang</h4>
+                        <p id="subscription-monthly-price" class="subscription-price"></p>
+                        <p id="subscription-monthly-vat" class="field-help"></p>
+                        <button id="subscription-buy-monthly" type="button" class="primary-button" disabled>Testa månadsabonnemang</button>
+                    </article>
+                    <article class="subscription-offer">
+                        <h4>Årsabonnemang</h4>
+                        <p id="subscription-yearly-price" class="subscription-price"></p>
+                        <p id="subscription-yearly-vat" class="field-help"></p>
+                        <button id="subscription-buy-yearly" type="button" class="primary-button" disabled>Testa årsabonnemang</button>
+                    </article>
+                </div>
+                <details id="subscription-purchase-terms" hidden>
+                    <summary>Så fungerar abonnemanget</summary>
+                    <p>Abonnemanget betalas i förskott och förnyas automatiskt varje månad eller år tills du säger upp det.
+                        Du kan säga upp det via Hantera abonnemang före nästa förnyelse och behåller din redan betalda åtkomst till periodens slut.
+                        Där kan du också byta kort och se betalningsunderlag.</p>
+                    <p>Vi skickar en påminnelse sju dagar före månadsförnyelse och en kalendermånad före årsförnyelse.
+                        Tidregistrering och månadsrapport är gratis. Utan giltigt abonnemang är Fakturering låst;
+                        din registrerade tid och dina fakturor finns kvar.</p>
+                </details>
+                <div class="tool-actions subscription-actions">
                     <button id="subscription-manage" type="button" class="secondary-button" hidden>Hantera abonnemang</button>
+                    <button id="subscription-cancel" type="button" class="text-button" hidden>Säg upp abonnemang</button>
                     <button id="subscription-status-refresh" type="button" class="secondary-button">Uppdatera abonnemangsstatus</button>
                 </div>
-                <p id="subscription-sandbox-status" role="status"></p>
+                <p id="subscription-portal-help" class="field-help" hidden>Kortbyte, betalningsunderlag och uppsägning hanteras säkert hos Stripe.</p>
             </section>
             <details>
                 <summary>Ändra lösenord</summary>
@@ -237,6 +273,7 @@
             <div id="invoicing-coming-soon" class="invoicing-coming-soon" role="status">
                 <h3 id="invoicing-availability-title">Kontrollerar fakturering</h3>
                 <p id="invoicing-availability-message">Kontrollerar åtkomst …</p>
+                <button id="invoicing-subscription-open" type="button" class="primary-button" hidden>Visa abonnemang</button>
                 <button id="invoicing-availability-retry" type="button" class="secondary-button">Kontrollera igen</button>
             </div>
             <div class="invoice-navigation" role="tablist" aria-label="Faktureringsmeny">

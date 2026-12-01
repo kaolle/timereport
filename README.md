@@ -190,6 +190,7 @@ The web modules have explicit responsibilities:
 | `invoicing-settings.js` | Company details, customers, code assignments, and invoice numbering                        |
 | `invoice-draft.js`      | Draft editing, PDF preview, and issuing an invoice                                         |
 | `invoice-delivery.js`   | Invoice history, delivery, and payment/sent status                                         |
+| `subscription.js`       | Subscription prices, account status, portal navigation and offline-safe purchase controls |
 
 Synchronization owns its timers and transfer state; callbacks notify the UI rather
 than reaching into form controls. Controllers read current form/catalogue state
@@ -366,6 +367,24 @@ grant and its verification/revocation procedure are documented in
 [SUBSCRIPTION_OWNER_ACCESS.md](SUBSCRIPTION_OWNER_ACCESS.md). The remaining steps are in
 [SUBSCRIPTION_IMPLEMENTATION_PLAN.md](SUBSCRIPTION_IMPLEMENTATION_PLAN.md).
 
+Under **Konto → Abonnemang**, **Uppdatera abonnemangsstatus** calls
+`POST /api/subscription/refresh` to reconcile the authenticated account with Stripe
+and return its updated plan, historical price, paid-through date and next billing date.
+This recovers purchases when a webhook is delayed or missed. The request uses the
+existing lifecycle rules and account lock, requires billing rollout access, and never
+accepts an account or Stripe customer ID from the client. Automatic status reads
+continue to use the local, read-only `GET /api/subscription` endpoint.
+Returning from Stripe Checkout or the customer portal triggers the same account-scoped
+reconciliation automatically. Pending purchases are checked up to six times, with
+two seconds between completed checks; errors stop polling and show the retry control.
+A persistent **Pågående köp – betalningen behandlas** notice appears while payment
+confirmation is pending, including immediately after returning from Checkout before
+the first synchronization finishes. It disappears when the subscription is confirmed.
+For accounts with a current subscription or remaining paid time, new purchase
+prices are collapsed under **Se nya priser** without purchase buttons. The panel
+explains that a new subscription requires the current one to end and paid time to
+expire. Accounts eligible to buy see the purchase options directly.
+
 During the prelaunch rollout, `SUBSCRIPTION_INVOICING_OWNER_ONLY=true` (the default)
 restricts `/api/invoicing/*` and Stripe Checkout/Portal to accounts with an active
 `OWNER` grant. Other signed-in users see “Fakturering kommer snart” while time entry,
@@ -379,8 +398,33 @@ look up its UUID with `SELECT id FROM accounts WHERE email = 'test@example.com';
 and set `SUBSCRIPTION_SANDBOX_BUYER_ACCOUNT_IDS` to that UUID (comma-separated for
 more than one). Leave the variable unset otherwise. This permits only those accounts
 to use Stripe test Checkout and Portal; it does **not** unlock invoicing. When sandbox
-Checkout is enabled, the test account sees “Testa abonnemang” under **Konto**.
+Checkout is enabled, the test account sees monthly and yearly purchase options under **Konto → Abonnemang**.
 Its status response exposes `sandboxCheckoutAvailable` for this control.
+
+Stage 4 completes **Konto → Abonnemang**. It shows the account's existing price
+(including VAT), paid-through date, next renewal, and current offers for new purchases.
+Existing subscriptions retain their historical price when an administrator changes
+new-customer offers. Prices and Stripe references are read from the local catalog;
+viewing status does not call Stripe. Public responses omit Stripe and administrator references.
+The purchase request binds `expectedPriceModelId` to the offer the user saw; a changed
+price is rejected before a new Stripe session is created. Older clients omitting that
+field remain supported; the final Stripe Checkout page still shows the exact price.
+
+**Hantera abonnemang** and **Säg upp abonnemang** open the authenticated account's
+Stripe portal for card changes, payment documents and cancellation. The portal return
+opens Konto again and refreshes status. A confirmed cancellation retains the paid period,
+shows the end date and stops renewal reminders. Locked Fakturering offers **Visa abonnemang**;
+a `SUBSCRIPTION_REQUIRED` response preserves unsaved invoice/company form fields.
+Payment or status outages disable purchase actions while free/offline time entry remains usable.
+
+Migration **V20** adds `subscription_customer_notices`, a durable deduplication journal
+for cancellation confirmations and payment-problem/ended-unpaid messages. Journal,
+subscription state and encrypted mail outbox commit together; an enqueue failure rolls
+them back so the webhook can retry. Paid recovery cancels pending payment warnings.
+Notices and reminders contain an HTML login button plus a plain-text fallback; they
+never contain a hosted Checkout/Portal session URL. SMTP failures use the existing
+mail retry policy. No new environment variables are required for stage 4; the configured
+mailer, outbox key, PUBLIC_URL, Stripe webhook and portal settings are reused.
 
 Stage 2 adds test-only Stripe Checkout and Customer Portal endpoints. An administrator
 creates **SEK** price models (monthly/yearly, amount, VAT and inclusive/exclusive tax)

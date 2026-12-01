@@ -18,6 +18,7 @@ public class QuarkusMailTransport implements MailTransport {
     @Override
     public void send(MailReference reference, MailMessage message) {
         var mail = Mail.withText(message.recipient(), message.subject(), message.text()).setFrom(message.from());
+        if (message.html() != null) mail.setHtml(message.html());
         if (message.replyTo() != null) mail.setReplyTo(message.replyTo());
         mail.addCc(message.cc().toArray(String[]::new));
         mail.addBcc(message.bcc().toArray(String[]::new));

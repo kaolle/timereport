@@ -528,3 +528,23 @@ test('online reload replaces an outdated invoice draft module in the service wor
     await expect(page.locator('#invoice-pdf-preview')).toBeVisible();
     expect(state.issued).toBe(0);
 });
+
+
+test('a subscription rejection offers account navigation and preserves edited company fields', async ({page, context}) => {
+    await setup(page, context);
+    await page.getByRole('tab', {name: 'Ditt företag', exact: true}).click();
+    await page.locator('#seller-name').fill('Mitt osparade företag');
+    await context.route('**/api/invoicing/profile', route => route.fulfill({status: 403,
+        json: {code: 'SUBSCRIPTION_REQUIRED', message: 'Abonnemang krävs.'}}));
+    await page.locator('#seller-name').evaluate(async () => {
+        const {authenticatedFetch} = await import('/js/auth.js');
+        await authenticatedFetch('/api/invoicing/profile', {method: 'PUT'});
+    });
+    await expect(page.getByRole('button', {name: 'Visa abonnemang', exact: true})).toBeVisible();
+    await page.getByRole('button', {name: 'Visa abonnemang', exact: true}).click();
+    await expect(page.locator('#account-view')).toBeVisible();
+    await context.unroute('**/api/invoicing/profile');
+    await page.getByRole('button', {name: 'Fakturering', exact: true}).click();
+    await expect(page.locator('#invoicing-coming-soon')).toBeHidden();
+    await expect(page.locator('#seller-name')).toHaveValue('Mitt osparade företag');
+});

@@ -1,0 +1,252 @@
+import {expect, test} from '@playwright/test';
+
+const monthly = {id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Månad', plan: 'MONTHLY', amount: 49,
+    vatPercent: 25, vatInclusive: false, totalIncludingVat: 61.25};
+const yearly = {...monthly, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'År', plan: 'YEARLY', amount: 499, totalIncludingVat: 623.75};
+const account = {accountId: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test'};
+
+async function setup(page, context, subscription = {}) {
+    const state = {status: {status: 'NONE', entitled: false, invoicingAvailable: false,
+        invoicingBlockReason: 'SUBSCRIPTION_REQUIRED', sandboxCheckoutAvailable: true,
+        portalAvailable: false, offers: [monthly, yearly], ...subscription}, calls: [], fail: false};
+    await context.route('**/api/**', route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        state.calls.push({path, method: request.method(), body: request.postDataJSON()});
+        if (path === '/api/auth/refresh') return route.fulfill({json: {account, accessToken: 'test-token', expiresIn: 300}});
+        if (path === '/api/subscription' || path === '/api/subscription/refresh')
+            return route.fulfill(state.fail ? {status: 503, json: {}} : {json: state.status});
+        if (path === '/api/subscription/portal') return route.fulfill({json: {url: 'https://billing.stripe.com/p/session/test'}});
+        if (path === '/api/subscription/checkout') return route.fulfill({status: 409, json: {message: 'Priset har ändrats. Uppdatera abonnemangsstatus.'}});
+        return route.fulfill({json: []});
+    });
+    await page.goto('/');
+    await expect(page.locator('#main')).toBeVisible();
+    await expect(page.locator('#offline-readiness')).toContainText('Redo utan nät');
+    return state;
+}
+
+async function openSubscription(page) {
+    await page.getByRole('button', {name: 'Konto', exact: true}).click();
+    await expect(page.locator('#subscription-sandbox')).toBeVisible();
+}
+
+test('locked invoicing leads to mobile subscription prices, VAT and renewal terms before purchase', async ({page, context}) => {
+    const state = await setup(page, context);
+    await page.getByRole('button', {name: 'Fakturering', exact: true}).click();
+    await page.getByRole('button', {name: 'Visa abonnemang', exact: true}).click();
+    await expect(page.locator('#account-view')).toBeVisible();
+    await expect(page.locator('#subscription-monthly-price')).toContainText('61,25');
+    await expect(page.locator('#subscription-monthly-vat')).toContainText('25 % moms');
+    await expect(page.locator('#subscription-yearly-price')).toContainText('623,75');
+    await expect(page.locator('#subscription-renewal-info')).toBeVisible();
+    await expect(page.locator('#subscription-renewal-info')).toContainText('förnyas automatiskt');
+    await page.locator('#subscription-sandbox-title').scrollIntoViewIfNeeded();
+    await page.screenshot({path: '/tmp/stage4-subscription-mobile.png'});
+    await page.getByText('Så fungerar abonnemanget', {exact: true}).click();
+    await expect(page.locator('#subscription-purchase-terms')).toContainText('förnyas automatiskt');
+    await expect(page.locator('#subscription-purchase-terms')).toContainText('sju dagar');
+    await page.locator('#subscription-buy-monthly').click();
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('Priset har ändrats');
+    expect(state.calls.find(call => call.path.endsWith('/checkout')).body).toEqual({plan: 'MONTHLY', expectedPriceModelId: monthly.id});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('existing customer keeps their own price and can cancel through the account-scoped portal', async ({page, context}) => {
+    const state = await setup(page, context, {status: 'ACTIVE', plan: 'MONTHLY', paidUntil: '2027-01-24T12:00:00Z',
+        nextBillingAt: '2027-01-24T12:00:00Z', entitled: true, currentPrice: {...monthly, totalIncludingVat: 50}, portalAvailable: true});
+    await context.route('https://billing.stripe.com/**', route => route.fulfill({contentType: 'text/html', body: '<h1>Stripe kundportal</h1>'}));
+    await openSubscription(page);
+    await expect(page.locator('#subscription-details')).toContainText('50,00');
+    await expect(page.locator('#subscription-details')).toContainText('Nästa debitering');
+    await expect(page.locator('#subscription-buy-monthly')).toBeDisabled();
+    await page.setViewportSize({width: 1280, height: 1000});
+    await page.locator('#subscription-sandbox-title').scrollIntoViewIfNeeded();
+    await page.screenshot({path: '/tmp/stage4-subscription-desktop.png'});
+    await page.getByRole('button', {name: 'Säg upp abonnemang', exact: true}).click();
+    await expect(page).toHaveURL('https://billing.stripe.com/p/session/test');
+    expect(state.calls.find(call => call.path.endsWith('/portal')).body).toBeNull();
+    state.status.cancelAtPeriodEnd = true;
+    state.status.nextBillingAt = null;
+    await page.goto('/?subscription=returned');
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('uppsagt');
+    await expect(page.locator('#subscription-details')).toContainText('24 januari 2027');
+    await expect(page.locator('#subscription-cancel')).toBeHidden();
+    await expect(page.locator('#subscription-details')).not.toContainText('Nästa debitering');
+});
+
+test('billing failures disable purchases while offline time registration remains usable', async ({page, context}) => {
+    const state = await setup(page, context);
+    await openSubscription(page);
+    await expect(page.locator('#subscription-buy-monthly')).toBeEnabled();
+    state.fail = true;
+    await page.getByRole('button', {name: 'Uppdatera abonnemangsstatus', exact: true}).click();
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('kunde inte hämtas');
+    await expect(page.locator('#subscription-buy-monthly')).toBeDisabled();
+    await context.setOffline(true);
+    await page.getByRole('button', {name: 'Tider', exact: true}).click();
+    await page.locator('.week-day.today').click();
+    await expect(page.locator('#start')).toBeEditable();
+    await page.locator('#start').fill('08:00');
+    await page.locator('#end').fill('17:00');
+    await expect(page.locator('#autosave-status')).toContainText('Sparad lokalt');
+});
+
+test('manual refresh checks Stripe and shows progress and updated paid subscription details', async ({page, context}) => {
+    const state = await setup(page, context);
+    await openSubscription(page);
+    await expect(page.locator('#subscription-buy-monthly')).toBeEnabled();
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    await context.route('**/api/subscription/refresh', async route => {
+        expect(route.request().method()).toBe('POST');
+        await pending;
+        return route.fulfill({json: {...state.status, status: 'ACTIVE', plan: 'MONTHLY',
+            currentPrice: monthly, paidUntil: '2027-01-24T12:00:00Z', nextBillingAt: '2027-01-24T12:00:00Z'}});
+    });
+    await page.locator('#subscription-status-refresh').click();
+    try {
+        await expect(page.locator('#subscription-sandbox-status')).toHaveText('Kontrollerar abonnemanget hos Stripe …');
+        await expect(page.locator('#subscription-status-refresh')).toBeDisabled();
+        await expect(page.locator('#subscription-status-refresh')).toHaveText('Uppdaterar abonnemangsstatus …');
+    } finally { finish(); }
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('Abonnemangsstatus uppdaterad.');
+    await expect(page.locator('#subscription-details')).toContainText('Månadsabonnemang');
+    await expect(page.locator('#subscription-details')).toContainText('61,25');
+    await expect(page.locator('#subscription-details')).toContainText('Betalt till');
+    await expect(page.locator('#subscription-details')).toContainText('Nästa debitering');
+    await expect(page.locator('#subscription-details')).toContainText('24 januari 2027');
+    await expect(page.locator('#subscription-status-refresh')).toBeEnabled();
+});
+
+test('manual refresh displays the server error when Stripe cannot be reached', async ({page, context}) => {
+    await setup(page, context);
+    await openSubscription(page);
+    await expect(page.locator('#subscription-buy-monthly')).toBeEnabled();
+    await context.route('**/api/subscription/refresh', route => route.fulfill({status: 503,
+        json: {message: 'Stripe kunde inte nås. Försök igen.'}}));
+    await page.locator('#subscription-status-refresh').click();
+    await expect(page.locator('#subscription-sandbox-status')).toHaveText('Stripe kunde inte nås. Försök igen.');
+    await expect(page.locator('#subscription-status-refresh')).toBeEnabled();
+    await expect(page.locator('#subscription-buy-monthly')).toBeDisabled();
+});
+
+test('ended subscriptions can buy again and owner access does not pretend to be a paid plan', async ({page, context}) => {
+    const state = await setup(page, context, {status: 'CANCELED', plan: 'MONTHLY', paidUntil: '2020-01-01T00:00:00Z'});
+    await openSubscription(page);
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('avslutat');
+    await expect(page.locator('#subscription-buy-yearly')).toBeEnabled();
+    state.status = {...state.status, status: 'NONE', ownerAccess: true, plan: null, paidUntil: null, entitled: true};
+    await page.locator('#subscription-status-refresh').click();
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('ägaråtkomst');
+    await expect(page.locator('#subscription-details')).toContainText('Inget betalt abonnemang');
+});
+
+for (const status of ['ACTIVE', 'PAST_DUE', 'CANCELED', 'PENDING']) {
+    test(`${status}: current subscription hides new prices until requested and offers no purchase buttons`, async ({page, context}, testInfo) => {
+        const state = await setup(page, context, {status, plan: 'MONTHLY', portalAvailable: true,
+            paidUntil: status === 'PENDING' ? null : '2027-01-24T12:00:00Z',
+            currentPrice: {...monthly, totalIncludingVat: 99}, cancelAtPeriodEnd: status === 'CANCELED'});
+        await openSubscription(page);
+        await expect(page.locator('#subscription-details')).toContainText('99,00');
+        await expect(page.locator('#subscription-offers')).toBeHidden();
+        const toggle = page.getByRole('button', {name: 'Se nya priser', exact: true});
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        if (status === 'ACTIVE') await page.screenshot({path: testInfo.outputPath('current-subscription-mobile.png'), fullPage: true});
+        await toggle.click();
+        await expect(page.locator('#subscription-offers')).toBeVisible();
+        await expect(page.locator('#subscription-monthly-price')).toContainText('61,25');
+        await expect(page.locator('#subscription-price-help')).toContainText(status === 'PENDING'
+            ? 'Ditt köp behandlas' : 'din betalda period har löpt ut');
+        await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
+        await expect(page.locator('#subscription-buy-yearly')).toBeHidden();
+        await page.getByRole('button', {name: 'Dölj nya priser', exact: true}).click();
+        await expect(page.locator('#subscription-offers')).toBeHidden();
+        expect(state.calls.filter(call => call.path.endsWith('/checkout'))).toHaveLength(0);
+
+        state.status = {...state.status, status: 'CANCELED', paidUntil: '2020-01-01T00:00:00Z'};
+        await page.locator('#subscription-status-refresh').click();
+        await expect(page.locator('#subscription-show-prices')).toBeHidden();
+        await expect(page.locator('#subscription-offers')).toBeVisible();
+        await expect(page.locator('#subscription-buy-monthly')).toBeVisible();
+        await expect(page.locator('#subscription-buy-monthly')).toBeEnabled();
+    });
+}
+
+for (const returnType of ['processing', 'returned']) {
+    test(`Stripe ${returnType} return automatically synchronizes without clicking refresh`, async ({page, context}) => {
+        const state = await setup(page, context);
+        let synchronizations = 0;
+        await context.route('**/api/subscription/refresh', route => {
+            synchronizations++;
+            expect(route.request().method()).toBe('POST');
+            state.status = {...state.status, status: 'ACTIVE', plan: 'MONTHLY', currentPrice: monthly,
+                paidUntil: '2027-01-24T12:00:00Z', nextBillingAt: '2027-01-24T12:00:00Z'};
+            return route.fulfill({json: state.status});
+        });
+        await page.goto(`/?subscription=${returnType}`);
+        await expect(page.locator('#account-view')).toBeVisible();
+        await expect(page.locator('#subscription-sandbox-status')).toContainText('betalt till');
+        await expect(page.locator('#subscription-details')).toContainText('61,25');
+        await expect(page.locator('#subscription-details')).toContainText('Nästa debitering');
+        await expect(page).toHaveURL(/\/$/);
+        expect(synchronizations).toBe(1);
+    });
+}
+
+test('return from checkout retries while payment is pending and shows the confirmed subscription automatically', async ({page, context}) => {
+    const state = await setup(page, context);
+    let synchronizations = 0;
+    await context.route('**/api/subscription/refresh', route => {
+        synchronizations++;
+        const paid = synchronizations > 1;
+        return route.fulfill({json: {...state.status, status: paid ? 'ACTIVE' : 'PENDING', plan: 'YEARLY',
+            currentPrice: paid ? yearly : null, paidUntil: paid ? '2027-11-24T12:00:00Z' : null}});
+    });
+    await page.goto('/?subscription=processing');
+    await expect(page.locator('#subscription-payment-pending')).toBeVisible();
+    await expect(page.locator('#subscription-payment-pending')).toContainText('Pågående köp');
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('Kontrollerar automatiskt igen');
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('betalt till');
+    await expect(page.locator('#subscription-details')).toContainText('Årsabonnemang');
+    await expect(page.locator('#subscription-details')).toContainText('623,75');
+    expect(synchronizations).toBe(2);
+    await expect(page.locator('#subscription-payment-pending')).toBeHidden();
+});
+
+test('a normal account visit reads locally without contacting Stripe', async ({page, context}) => {
+    const state = await setup(page, context);
+    await openSubscription(page);
+    await expect(page.locator('#subscription-buy-monthly')).toBeEnabled();
+    expect(state.calls.filter(call => call.path === '/api/subscription/refresh')).toHaveLength(0);
+});
+
+test('pending payment has a persistent notice when opening the account later', async ({page, context}, testInfo) => {
+    await setup(page, context, {status: 'PENDING'});
+    await openSubscription(page);
+    await expect(page.locator('#subscription-payment-pending')).toBeVisible();
+    await expect(page.locator('#subscription-payment-pending')).toContainText('betalningen behandlas');
+    await expect(page.locator('#subscription-payment-pending')).toContainText('Du behöver inte starta ett nytt köp');
+    await expect(page.locator('#subscription-details')).toContainText('Inväntar betalningsbekräftelse');
+    await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
+    await page.locator('#subscription-payment-pending').screenshot({path: testInfo.outputPath('pending-payment.png')});
+});
+
+test('checkout return displays pending purchase before a subscription has been synchronized', async ({page, context}) => {
+    const state = await setup(page, context);
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    await context.route('**/api/subscription/refresh', async route => {
+        await pending;
+        return route.fulfill({json: {...state.status, status: 'ACTIVE', plan: 'MONTHLY',
+            paidUntil: '2027-01-24T12:00:00Z'}});
+    });
+    await page.goto('/?subscription=processing');
+    try {
+        await expect(page.locator('#subscription-payment-pending')).toBeVisible();
+        await expect(page.locator('#subscription-payment-pending')).toContainText('Vi väntar på betalningsbekräftelse');
+        await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
+    } finally { finish(); }
+    await expect(page.locator('#subscription-payment-pending')).toBeHidden();
+    await expect(page.locator('#subscription-sandbox-status')).toContainText('betalt till');
+});

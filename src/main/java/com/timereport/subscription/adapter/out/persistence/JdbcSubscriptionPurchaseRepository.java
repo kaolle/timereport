@@ -98,6 +98,18 @@ public class JdbcSubscriptionPurchaseRepository implements SubscriptionPurchaseR
     }
 
     @Override
+    public Optional<UUID> priceModelId(UUID accountId, UUID attemptId) {
+        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(
+                "SELECT price_model_id FROM subscription_checkout_attempts WHERE account_id=? AND id=?")) {
+            statement.setObject(1, accountId);
+            statement.setObject(2, attemptId);
+            try (var rows = statement.executeQuery()) {
+                return rows.next() ? Optional.ofNullable(rows.getObject(1, UUID.class)) : Optional.empty();
+            }
+        } catch (SQLException failure) { throw databaseError(failure); }
+    }
+
+    @Override
     public Optional<String> customerId(UUID accountId) {
         try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(
                 "SELECT stripe_customer_id FROM subscription_accounts WHERE account_id = ?")) {

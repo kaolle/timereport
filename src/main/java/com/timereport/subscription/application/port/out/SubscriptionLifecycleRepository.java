@@ -23,5 +23,6 @@ public interface SubscriptionLifecycleRepository {
     Optional<String> customerId(UUID accountId);
     Optional<Instant> paidUntil(UUID accountId, String subscriptionId);
     boolean ownerAccess(UUID accountId);
+    boolean claimNotice(SubscriptionNotice notice, Instant now);
     void alert(UUID accountId, String reference, String kind, String subscriptionId, Instant now);
 }

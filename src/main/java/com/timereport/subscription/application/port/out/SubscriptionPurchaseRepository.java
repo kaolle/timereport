@@ -10,6 +10,8 @@ import java.util.UUID;
 public interface SubscriptionPurchaseRepository {
     CheckoutAttempt reserve(UUID accountId, SubscriptionPlan plan, Instant now);
 
+    Optional<UUID> priceModelId(UUID accountId, UUID attemptId);
+
     Optional<String> customerId(UUID accountId);
 
     String customerIdempotencyKey(UUID accountId);

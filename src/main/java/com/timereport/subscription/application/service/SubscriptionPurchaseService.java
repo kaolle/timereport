@@ -30,7 +30,7 @@ public class SubscriptionPurchaseService implements SubscriptionPurchases {
     }
 
     @Override
-    public HostedCheckout checkout(UUID accountId, SubscriptionPlan plan) {
+    public HostedCheckout checkout(UUID accountId, SubscriptionPlan plan, UUID expectedPriceModelId) {
         Objects.requireNonNull(accountId, "accountId is required");
         Objects.requireNonNull(plan, "plan is required");
         billing.requireCheckoutConfigured();
@@ -42,6 +42,8 @@ public class SubscriptionPurchaseService implements SubscriptionPurchases {
             if (existing.state() == HostedCheckout.State.OPEN) {
                 if (attempt.plan() != plan)
                     throw new SubscriptionPurchaseConflict("Ett annat köp pågår redan för kontot.");
+                if (expectedPriceModelId != null && repository.priceModelId(accountId, attempt.id()).filter(expectedPriceModelId::equals).isEmpty())
+                    throw new SubscriptionPurchaseConflict("Ett köp med ett annat pris pågår redan. Slutför det eller låt köpsessionen löpa ut innan du försöker igen.");
                 return existing;
             }
             if (existing.state() == HostedCheckout.State.COMPLETE) {
@@ -56,6 +58,8 @@ public class SubscriptionPurchaseService implements SubscriptionPurchases {
         if (attempt.state() != CheckoutAttempt.State.CREATING)
             throw new SubscriptionPurchaseConflict("Ett annat köp pågår redan för kontot.");
         var price = prices.forCheckout(accountId, attempt.id(), plan);
+        if (expectedPriceModelId != null && !expectedPriceModelId.equals(price.id()))
+            throw new SubscriptionPurchaseConflict("Priset har ändrats. Uppdatera abonnemangsstatus och kontrollera priset innan du köper.");
         if (price.plan() != plan)
             throw new SubscriptionBillingUnavailable("Priset stämmer inte med det valda abonnemanget.");
         var customer = repository.customerId(accountId).orElseGet(() ->

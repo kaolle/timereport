@@ -6,7 +6,7 @@ import {configureMonthlyReport} from './report.js';
 import {configureAppShell, configureNavigation, prepareOffline} from './app-shell.js';
 import {configureInvoicingSettings} from './invoicing-settings.js';
 import {configureInvoicingAccess} from './invoicing-access.js';
-import {configureSandboxSubscription} from './sandbox-subscription.js';
+import {configureSubscription} from './subscription.js';
 import {configureSubscriptionPricing} from './subscription-pricing.js';
 import {configureAccountTools, logout, requireAccount} from './auth.js';
 import {configureCommentSuggestions} from './comment-suggestions.js';
@@ -57,7 +57,7 @@ const changes = 'BroadcastChannel' in window ? new BroadcastChannel(`timereport-
 const monthlyReport = configureMonthlyReport({onCache: reloadLocal});
 const invoicingSettings = configureInvoicingSettings();
 const invoicingAccess = configureInvoicingAccess(() => invoicingSettings.refreshIfOpen());
-const sandboxSubscription = configureSandboxSubscription();
+const subscription = configureSubscription();
 const subscriptionPricing = configureSubscriptionPricing();
 
 const synchronization = configureSynchronization({
@@ -101,7 +101,7 @@ const {renderCodes, refreshCodes, refreshBillingLabels} = customerCodes;
 const navigation = configureNavigation(view => {
     if (view === 'report') void monthlyReport.refreshIfOpen();
     if (view === 'invoicing') void invoicingAccess.refreshIfOpen();
-    if (view === 'account') void sandboxSubscription.refreshIfOpen();
+    if (view === 'account') void subscription.refreshIfOpen();
     if (view === 'administration') void subscriptionPricing.refreshIfOpen();
 });
 
@@ -110,10 +110,15 @@ function message(id, text) {
     $(id).hidden = !text;
 }
 
+$('invoicing-subscription-open').addEventListener('click', () => {
+    navigation.showView('account');
+    $('subscription-sandbox').focus({preventScroll: true});
+    $('subscription-sandbox').scrollIntoView({block: 'start', behavior: 'auto'});
+});
+
 const subscriptionReturn = new URLSearchParams(window.location.search);
 if (subscriptionReturn.has('subscription')) {
     const result = subscriptionReturn.get('subscription');
-    if (result === 'processing') message('notice', 'Betalningen behandlas. Faktureringen öppnas först när betalningen har bekräftats.');
     if (result === 'cancelled') message('notice', 'Köpet avbröts. Ingen betalning har bekräftats.');
     if (['manage', 'processing', 'returned'].includes(result)) navigation.showView('account');
     subscriptionReturn.delete('subscription');

@@ -8,6 +8,7 @@ import com.timereport.subscription.domain.BillingInvoice;
 import com.timereport.subscription.domain.SubscriptionAgreement;
 import com.timereport.subscription.domain.SubscriptionCheckoutBinding;
 import com.timereport.subscription.domain.SubscriptionPlan;
+import com.timereport.subscription.domain.SubscriptionNotice;
 import com.timereport.subscription.domain.SubscriptionState;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -52,6 +53,21 @@ public class JdbcSubscriptionLifecycleRepository implements SubscriptionLifecycl
         } catch (SQLException failure) {
             throw databaseError(failure);
         }
+    }
+
+    @Override
+    @Transactional(Transactional.TxType.MANDATORY)
+    public boolean claimNotice(SubscriptionNotice notice, Instant now) {
+        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(
+                "INSERT INTO subscription_customer_notices(id,account_id,stripe_subscription_id,kind,created_at) "
+                        + "VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING")) {
+            statement.setObject(1, notice.id());
+            statement.setObject(2, notice.accountId());
+            statement.setString(3, notice.subscriptionId());
+            statement.setString(4, notice.kind().name());
+            statement.setTimestamp(5, timestamp(now));
+            return statement.executeUpdate() == 1;
+        } catch (SQLException failure) { throw databaseError(failure); }
     }
 
     @Override

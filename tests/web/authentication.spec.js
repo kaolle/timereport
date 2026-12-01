@@ -44,6 +44,11 @@ async function mock(context) {
             invoicingAvailable: state.invoicingAvailable,
             entitled: state.invoicingAvailable,
             sandboxCheckoutAvailable: state.sandboxCheckoutAvailable,
+            portalAvailable: ['ACTIVE', 'PAST_DUE', 'CANCELED'].includes(state.subscriptionStatus?.status),
+            offers: [
+                {id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', plan: 'MONTHLY', amount: 49, vatPercent: 25, vatInclusive: false, totalIncludingVat: 61.25},
+                {id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', plan: 'YEARLY', amount: 499, vatPercent: 25, vatInclusive: false, totalIncludingVat: 623.75}
+            ],
             ...state.subscriptionStatus
         }});
         if (request.method() !== 'GET') {
@@ -107,7 +112,7 @@ test('a sandbox buyer can start monthly checkout from Konto while invoicing stay
     await expect(page.locator('#subscription-sandbox')).toBeVisible();
     await page.locator('#subscription-buy-monthly').click();
     await expect(page.locator('#subscription-sandbox-status')).toContainText('Köpet kunde inte startas');
-    expect(state.calls.find(call => call.path === '/api/subscription/checkout')?.body).toBe('{"plan":"MONTHLY"}');
+    expect(state.calls.find(call => call.path === '/api/subscription/checkout')?.body).toBe('{"plan":"MONTHLY","expectedPriceModelId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}');
     await page.getByRole('button', {name: 'Fakturering', exact: true}).click();
     await expect(page.locator('#invoicing-coming-soon')).toBeVisible();
     await expect(page.locator('#invoicing-view')).toHaveClass(/invoicing-restricted/);

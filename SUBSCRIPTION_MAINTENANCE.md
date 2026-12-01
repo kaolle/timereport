@@ -78,3 +78,15 @@ slutdatum. Avslutet hos Stripe sker vid nästa lyckade avstämning efter respite
 med trettio minuters körintervall finns normalt upp till trettio minuters
 fördröjning, längre vid driftfel. Kontrollera avstämningsfelen i loggen och skapa
 larm innan skarpa betalningar aktiveras.
+
+## Kundbesked i etapp 4
+
+Utöver förnyelsepåminnelser köas bekräftad uppsägning, betalningsproblem och avslut
+efter obetald förnyelse via den vanliga krypterade mejlutkön. V20-tabellen
+`subscription_customer_notices` deduplicerar per konto, Stripe-abonnemang, beskedstyp
+och period. Den behålls även efter att gamla mejl rensats. Journalen och abonnemangsändringen
+rullas tillbaka om meddelandet inte kan köas; webhooken kan då försöka igen.
+När betalningen återhämtas avbryts fortfarande väntande betalningsvarningar.
+
+Dessa besked använder befintlig SMTP-konfiguration och samma interna inloggningslänk
+som förnyelsepåminnelserna. Inga ytterligare Scheduler-jobb eller tokens behövs.

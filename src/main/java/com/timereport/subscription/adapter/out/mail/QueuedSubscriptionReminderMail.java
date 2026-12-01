@@ -10,7 +10,6 @@ import com.timereport.subscription.domain.SubscriptionPlan;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import java.net.URI;
 import java.text.NumberFormat;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -27,15 +26,7 @@ public class QueuedSubscriptionReminderMail implements SubscriptionReminderMail 
                                           @ConfigProperty(name = "auth.public-url") String publicUrl) {
         this.queue = queue;
         this.from = SmtpAddress.named("Tidrapporten", from);
-        var origin = URI.create(publicUrl);
-        boolean local = "localhost".equals(origin.getHost()) || "127.0.0.1".equals(origin.getHost())
-                || "::1".equals(origin.getHost()) || "[::1]".equals(origin.getHost());
-        if (origin.getHost() == null || origin.getUserInfo() != null || origin.getQuery() != null
-                || origin.getFragment() != null || origin.getPath() != null && !origin.getPath().isEmpty()
-                && !origin.getPath().equals("/") || !(origin.getScheme().equals("https")
-                || origin.getScheme().equals("http") && local))
-            throw new IllegalArgumentException("PUBLIC_URL must be an HTTPS origin or localhost");
-        this.manageUrl = publicUrl.replaceAll("/$", "") + "/?subscription=manage";
+        this.manageUrl = SubscriptionMailLinks.manage(publicUrl);
     }
 
     @Override
@@ -55,7 +46,8 @@ public class QueuedSubscriptionReminderMail implements SubscriptionReminderMail 
                 + "Logga in och hantera abonnemang:\n" + manageUrl + "\n\n"
                 + "Du behåller din redan betalda åtkomst till periodens slut om du säger upp abonnemanget.";
         queue.enqueue(reference(reminder), MailMessage.builder().from(from).recipient(recipientEmail)
-                .subject("Ditt abonnemang på Tidrapporten förnyas snart").text(body).build(), reminder.renewalAt());
+                .subject("Ditt abonnemang på Tidrapporten förnyas snart").text(body)
+                .html(SubscriptionMailLinks.html(body, manageUrl)).build(), reminder.renewalAt());
     }
 
     @Override

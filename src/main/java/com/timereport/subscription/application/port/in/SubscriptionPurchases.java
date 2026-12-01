@@ -6,7 +6,9 @@ import com.timereport.subscription.domain.SubscriptionPlan;
 import java.util.UUID;
 
 public interface SubscriptionPurchases {
-    HostedCheckout checkout(UUID accountId, SubscriptionPlan plan);
+    default HostedCheckout checkout(UUID accountId, SubscriptionPlan plan) { return checkout(accountId, plan, null); }
+
+    HostedCheckout checkout(UUID accountId, SubscriptionPlan plan, UUID expectedPriceModelId);
 
     String portal(UUID accountId);
 }

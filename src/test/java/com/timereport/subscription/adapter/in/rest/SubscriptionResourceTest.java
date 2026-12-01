@@ -18,10 +18,13 @@ class SubscriptionResourceTest {
     @Test
     void checkoutAndPortalRequireAnAccountAndRemainDisabledUntilSandboxSetup() {
         given().get("/api/subscription").then().statusCode(401);
+        given().post("/api/subscription/refresh").then().statusCode(401);
         given().contentType(ContentType.JSON).body(Map.of("plan", "MONTHLY"))
                 .post("/api/subscription/checkout").then().statusCode(401);
         given().post("/api/subscription/portal").then().statusCode(401);
         String token = auth.login().accessToken();
+        given().auth().oauth2(token).post("/api/subscription/refresh").then().statusCode(200)
+                .header("Cache-Control", "no-store").body("status", equalTo("NONE"));
         given().auth().oauth2(token).get("/api/subscription").then().statusCode(200)
                 .header("Cache-Control", "no-store")
                 .body("status", equalTo("NONE"), "ownerAccess", equalTo(false),

@@ -39,6 +39,11 @@ public record SubscriptionPriceModel(UUID id, String name, SubscriptionPlan plan
         catch (ArithmeticException invalid) { throw new IllegalArgumentException(message); }
     }
 
+    public BigDecimal totalIncludingVat() {
+        return vatInclusive ? amount : amount.multiply(BigDecimal.ONE.add(vatPercent.movePointLeft(2)))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
     public long amountMinor() {
         return amount.movePointRight(2).longValueExact();
     }

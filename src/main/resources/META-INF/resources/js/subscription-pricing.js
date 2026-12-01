@@ -16,7 +16,46 @@ export function configureSubscriptionPricing() {
     let busy = false;
     let loading = false;
     let pendingDraft;
+    let editing;
     let loadRevision = 0;
+
+    function editorControls() {
+        $('subscription-price-form-title').textContent = editing ? 'Redigera pris' : 'Nytt pris';
+        $('subscription-price-edit-help').hidden = !editing;
+        $('subscription-price-edit-cancel').hidden = !editing;
+        $('subscription-price-edit-cancel').disabled = busy;
+        create.textContent = editing ? 'Uppdatera pris i Stripe'
+            : pendingDraft ? 'Försök skapa pris igen' : 'Skapa pris i Stripe';
+        for (const card of list.children) {
+            const selected = card.dataset.priceId === editing?.id;
+            card.classList.toggle('editing-price', selected);
+            card.querySelector('.subscription-price-edit')?.setAttribute('aria-pressed', String(selected));
+        }
+    }
+
+    function resetEditor() {
+        editing = undefined;
+        pendingDraft = undefined;
+        form.reset();
+        preview();
+        editorControls();
+    }
+
+    function editPrice(model) {
+        if (busy || !allowed) return;
+        editing = model;
+        pendingDraft = undefined;
+        $('subscription-price-name').value = model.name;
+        $('subscription-price-plan').value = model.plan;
+        $('subscription-price-amount').value = model.amount;
+        $('subscription-price-vat').value = model.vatPercent;
+        $('subscription-price-inclusive').checked = model.vatInclusive;
+        preview();
+        editorControls();
+        status.textContent = '';
+        form.scrollIntoView({block: 'start'});
+        $('subscription-price-name').focus({preventScroll: true});
+    }
 
     function setAccess(value) {
         allowed = value;
@@ -24,6 +63,7 @@ export function configureSubscriptionPricing() {
         if (!value) {
             loadRevision++;
             list.replaceChildren();
+            resetEditor();
             if (!view.hidden) document.querySelector('[data-view="time"]').click();
         }
     }
@@ -69,6 +109,7 @@ export function configureSubscriptionPricing() {
     async function mutate(action) {
         if (!allowed || busy) return;
         busy = true;
+        editorControls();
         loadRevision++;
         $('subscription-price-fields').disabled = true;
         create.disabled = true;
@@ -82,6 +123,7 @@ export function configureSubscriptionPricing() {
             status.textContent = error.message || 'Servern kunde inte nås. Försök igen med samma pris.';
         } finally {
             busy = false;
+            editorControls();
             $('subscription-price-fields').disabled = false;
             create.disabled = false;
             $('subscription-prices-refresh').disabled = false;
@@ -94,7 +136,17 @@ export function configureSubscriptionPricing() {
         if (!models.length) list.append(element('p', 'Inga priser har skapats ännu.'));
         for (const model of models) {
             const card = element('article', undefined, `subscription-price-card${model.active ? ' current-price' : ''}`);
-            card.append(element('h4', model.name));
+            card.dataset.priceId = model.id;
+            const heading = element('h4');
+            const edit = element('button', model.name, 'subscription-price-edit');
+            edit.type = 'button';
+            edit.setAttribute('aria-label', `Redigera pris: ${model.name}`);
+            edit.addEventListener('click', () => editPrice(model));
+            heading.append(edit);
+            card.append(heading);
+            card.addEventListener('click', event => {
+                if (!event.target.closest('button, details')) editPrice(model);
+            });
             card.append(element('p', `${currency.format(model.amount)} per ${period(model.plan)} · ${model.vatPercent} % moms ${model.vatInclusive ? 'ingår' : 'tillkommer'}`));
             if (model.active) card.append(element('strong', `Aktuellt pris för nya ${model.plan === 'MONTHLY' ? 'månadsköp' : 'årsköp'}`));
             else {
@@ -121,6 +173,7 @@ export function configureSubscriptionPricing() {
             } else card.append(element('p', 'Skapandet behöver slutföras innan priset kan användas.'));
             list.append(card);
         }
+        editorControls();
     }
 
     async function load() {
@@ -153,7 +206,7 @@ export function configureSubscriptionPricing() {
 
     form.addEventListener('input', () => {
         pendingDraft = undefined;
-        create.textContent = 'Skapa pris i Stripe';
+        editorControls();
         preview();
     });
     form.addEventListener('submit', event => {
@@ -163,12 +216,19 @@ export function configureSubscriptionPricing() {
             plan: $('subscription-price-plan').value, amount: $('subscription-price-amount').valueAsNumber,
             vatPercent: $('subscription-price-vat').valueAsNumber, vatInclusive: $('subscription-price-inclusive').checked};
         void mutate(async () => {
-            await createPrice(pendingDraft);
-            pendingDraft = undefined;
-            form.reset();
-            preview();
-            status.textContent = 'Priset har skapats. Välj det för nya köp när du är redo.';
-        }).then(() => { create.textContent = pendingDraft ? 'Försök skapa pris igen' : 'Skapa pris i Stripe'; });
+            const draft = pendingDraft;
+            const updating = Boolean(editing);
+            await createPrice(draft);
+            if (updating) await request(`${endpoint}/${encodeURIComponent(draft.id)}/activate`, {method: 'POST'});
+            resetEditor();
+            status.textContent = updating ? 'Priset har uppdaterats för nya köp. Befintliga kunder behåller sitt tidigare pris.'
+                : 'Priset har skapats. Välj det för nya köp när du är redo.';
+        });
+    });
+    $('subscription-price-edit-cancel').addEventListener('click', () => {
+        if (busy) return;
+        resetEditor();
+        status.textContent = '';
     });
     $('subscription-prices-refresh').addEventListener('click', () => void refreshIfOpen());
     preview();

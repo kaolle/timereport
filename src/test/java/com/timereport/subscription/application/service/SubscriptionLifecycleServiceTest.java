@@ -26,6 +26,8 @@ class SubscriptionLifecycleServiceTest {
     private SubscriptionPriceRepository prices;
     private SubscriptionRenewalReminders reminders;
     private SubscriptionLifecycleService service;
+    private SubscriptionCustomerMail customerMail;
+    private final Set<UUID> notices = new HashSet<>();
     private SubscriptionPriceModel model;
     private final MutableClock clock = new MutableClock();
     private final Map<String, SubscriptionAgreement> agreements = new LinkedHashMap<>();
@@ -40,6 +42,9 @@ class SubscriptionLifecycleServiceTest {
         billing = mock(SubscriptionLifecycleGateway.class);
         prices = mock(SubscriptionPriceRepository.class);
         reminders = mock(SubscriptionRenewalReminders.class);
+        customerMail = mock(SubscriptionCustomerMail.class);
+        when(repository.claimNotice(any(), any())).thenAnswer(invocation ->
+                notices.add(invocation.<SubscriptionNotice>getArgument(0).id()));
         model = SubscriptionPriceModel.builder().id(MODEL).name("Månad").plan(SubscriptionPlan.MONTHLY)
                 .amount(new BigDecimal("49.00")).vatPercent(new BigDecimal("25.00")).vatInclusive(false)
                 .state(SubscriptionPriceModel.State.READY)
@@ -79,9 +84,39 @@ class SubscriptionLifecycleServiceTest {
                 invocation.getArgument(0) == null ? List.of(ACCOUNT) : List.of());
         var accounts = mock(SubscriptionAccountEmail.class);
         when(accounts.email(ACCOUNT)).thenReturn("buyer@example.test");
-        service = new SubscriptionLifecycleService(repository, billing, prices, accounts, reminders,
+        service = new SubscriptionLifecycleService(repository, billing, prices, accounts, reminders, customerMail,
                 clock, Duration.ofDays(7));
         remote.set(snapshot(BillingSubscription.State.ACTIVE, false, List.of(initialPayment())));
+    }
+
+    @Test
+    void manualRefreshRecoversPaidCheckoutWithoutWebhookAndIsIdempotent() {
+        service.refresh(ACCOUNT);
+        service.refresh(ACCOUNT);
+
+        assertEquals(SubscriptionState.ACTIVE, agreement().state());
+        assertEquals(1, periods.size());
+        verify(repository, times(2)).locked(eq(ACCOUNT), any());
+        verify(billing, times(2)).subscriptionIds("cus_test");
+        verify(repository, never()).maintenanceCandidates(any(), anyInt());
+    }
+
+    @Test
+    void manualRefreshWithoutStripeCustomerDoesNotCallStripe() {
+        when(repository.customerId(ACCOUNT)).thenReturn(Optional.empty());
+
+        service.refresh(ACCOUNT);
+
+        verifyNoInteractions(billing);
+        assertTrue(agreements.isEmpty());
+    }
+
+    @Test
+    void manualRefreshReportsStripeFailureToCaller() {
+        when(billing.subscriptionIds("cus_test")).thenThrow(new SubscriptionBillingUnavailable("Stripe unavailable"));
+
+        assertThrows(SubscriptionBillingUnavailable.class, () -> service.refresh(ACCOUNT));
+        assertTrue(agreements.isEmpty());
     }
 
     @Test
@@ -267,6 +302,42 @@ class SubscriptionLifecycleServiceTest {
         assertEquals(1, result.failed());
         assertEquals(0, result.remindersQueued());
         verify(repository).markMaintenanceChecked(ACCOUNT, clock.instant());
+    }
+
+    @Test
+    void cancellationQueuesOneConfirmationAndStopsRenewalReminders() {
+        service.process(event("invoice.paid"));
+        remote.set(snapshot(BillingSubscription.State.ACTIVE, true, List.of(initialPayment())));
+        service.process(event("customer.subscription.updated"));
+        service.process(event("customer.subscription.updated"));
+        remote.set(snapshot(BillingSubscription.State.CANCELED, true, List.of(initialPayment())));
+        service.process(event("customer.subscription.deleted"));
+        verify(customerMail, times(1)).queue(argThat(n -> n.kind() == SubscriptionNotice.Kind.CANCELLATION
+                && n.accountId().equals(ACCOUNT) && n.accessUntil().equals(END)), eq("buyer@example.test"));
+        verify(reminders, atLeastOnce()).sync(argThat(c -> !c.renewing()), any());
+    }
+
+    @Test
+    void failureNoticeIsOncePerPeriodAndARecoveredPaymentCancelsQueuedWarnings() {
+        failRenewal();
+        service.process(event("invoice.payment_action_required"));
+        verify(customerMail, times(1)).queue(argThat(n -> n.kind() == SubscriptionNotice.Kind.PAYMENT_PROBLEM
+                && n.graceUntil().equals(END.plus(Duration.ofDays(7)))), eq("buyer@example.test"));
+        remote.set(snapshot(BillingSubscription.State.ACTIVE, false,
+                List.of(initialPayment(), renewalPayment(END.plus(Duration.ofDays(1))))));
+        clearInvocations(customerMail);
+        service.process(event("invoice.paid"));
+        service.process(event("invoice.payment_failed"));
+        verify(customerMail, atLeastOnce()).cancelPaymentProblems(ACCOUNT);
+        verify(customerMail, never()).queue(any(), any());
+    }
+
+    @Test
+    void cancellationIsNotAcknowledgedWhenQueueingFails() {
+        remote.set(snapshot(BillingSubscription.State.ACTIVE, true, List.of(initialPayment())));
+        doThrow(new IllegalStateException("Queue unavailable")).when(customerMail).queue(any(), any());
+        assertThrows(IllegalStateException.class, () -> service.process(event("customer.subscription.updated")));
+        verify(repository, never()).completeEvent(anyString(), any());
     }
 
     private void failRenewal() {

@@ -50,6 +50,14 @@ profilfält eller webbläsarens lokala lagring.
    ska gälla. Aktuella priser markeras i listan.
 5. Aktivera Checkout och testa med ett separat tillåtet köparkonto som tidigare.
 
+För att ändra ett befintligt pris: klicka på priset i listan under
+**Administration → Abonnemangspriser**. Uppgifterna fylls i under **Redigera pris**.
+Ändra belopp eller övriga uppgifter och klicka **Uppdatera pris i Stripe**.
+En ny prisversion skapas och väljs automatiskt för nya köp med det angivna intervallet.
+Befintliga abonnemang behåller sin tidigare prisversion. **Avbryt redigering**
+återställer formuläret till ett tomt nytt pris. Om uppdateringen misslyckas kan du
+klicka **Uppdatera pris i Stripe** igen; samma begäran-id återanvänds.
+
 `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` och `STRIPE_TAX_RATE` används inte
 längre. De kan tas bort från Cloud Run när den nya versionen är driftsatt.
 `STRIPE_PORTAL_CONFIGURATION`, `PUBLIC_URL`, testköparlistan och Checkout-flaggan

@@ -6,7 +6,11 @@ import java.util.Objects;
 
 @Builder
 public record MailMessage(String from, String recipient, String replyTo, List<String> cc, List<String> bcc,
-                          String subject, String text, List<MailAttachment> attachments) {
+                          String subject, String text, List<MailAttachment> attachments, String html) {
+    public MailMessage(String from, String recipient, String replyTo, List<String> cc, List<String> bcc,
+                       String subject, String text, List<MailAttachment> attachments) {
+        this(from, recipient, replyTo, cc, bcc, subject, text, attachments, null);
+    }
     public MailMessage {
         header(from);
         header(subject);
@@ -16,7 +20,7 @@ public record MailMessage(String from, String recipient, String replyTo, List<St
         bcc = bcc == null ? List.of() : bcc.stream().map(MailMessage::address).toList();
         attachments = attachments == null ? List.of() : List.copyOf(attachments);
         Objects.requireNonNull(text);
-        if (cc.size() > 10 || bcc.size() > 10 || text.length() > 100_000 || attachments.size() > 5)
+        if (cc.size() > 10 || bcc.size() > 10 || text.length() > 100_000 || html != null && html.length() > 100_000 || attachments.size() > 5)
             throw new IllegalArgumentException("Mail exceeds size or recipient limit");
     }
 

@@ -1,6 +1,6 @@
 # Implementeringsplan: betald fakturering i Tidrapporten
 
-Datum: 2026-11-22. Status: etapp 1–2 klara; etapp 3 implementerad för sandbox och lokalt verifierad.
+Datum: 2026-12-01. Status: etapp 1–3 klara för sandbox; etapp 4 implementerad. Användaren har verifierat manuella testfall 1–5 nedan. Testfall 6–9 återstår i molnmiljön.
 Skarpa betalningar och produktionsspärr aktiveras först enligt etapp 6.
 Konfiguration: [SUBSCRIPTION_WEBHOOKS.md](SUBSCRIPTION_WEBHOOKS.md) och
 [SUBSCRIPTION_MAINTENANCE.md](SUBSCRIPTION_MAINTENANCE.md).
@@ -179,7 +179,7 @@ Flödena för nytt köp, återförsök, Stripe-retur och kundportal finns i
 periodslut följer produktreglerna även efter omstart. Dubbel webhook ger ingen
 dubbel period; missad webhook kan återhämtas utan ny debitering.
 
-## Etapp 4: abonnemangssida och kundportal
+## Etapp 4: abonnemangssida och kundportal (implementerad för sandbox)
 
 - Lägg ”Abonnemang” under Konto: prisval, status, nästa debitering eller sista
   giltighetsdag och knappen ”Hantera abonnemang”. Använd mobilanpassade komponenter.
@@ -206,7 +206,37 @@ dubbel period; missad webhook kan återhämtas utan ny debitering.
 - Betalningsproblem får separata mejl. Visa pris, moms, automatisk förnyelse och villkor före köp.
 
 **Klart när:** kunden kan köpa, byta kort och säga upp från mobilen, utan att
-gratisflödet eller åtkomsten till befintliga fakturor försvinner.
+gratisflödet eller lagrade fakturor försvinner. Fakturering är låst utan giltig åtkomst enligt beslutet ovan.
+
+### Manuell genomgång av etapp 4
+
+Status rapporterad av användaren 2026-12-01: **1–5 testade; 6–9 återstår**.
+Numreringen följer genomgången i chatten. Alla fall kan även testas lokalt med rätt
+sandbox och webhooklyssnare; molntester verifierar dessutom den driftsatta konfigurationen.
+
+1. **Testat – konto utan abonnemang:** Fakturering → Visa abonnemang.
+   Kontrollera månads-/årspris, moms och information om automatisk förnyelse före köp.
+2. **Testat – efter köp i sandbox:** verifierad webhook ska visa rätt plan, befintligt
+   pris, betalt till och nästa debitering.
+3. **Testat – ändrat pris som admin:** befintligt avtal behåller sitt pris; nya köp
+   visar det nya priset.
+4. **Testat – kundportalen:** Hantera abonnemang, kortbyte och betalningsunderlag.
+   Portalens returlänk öppnar abonnemangssidan med uppdaterad status på svenska.
+5. **Testat – uppsägning:** bekräfta i Stripe. Appen visar slutdatum, behåller redan
+   betald åtkomst, stoppar förnyelsepåminnelser och köar ett bekräftelsemejl.
+6. **Återstår – betalningsproblem:** simulera betalningsfel/extra verifiering i Stripe.
+   Kontrollera separat betalningsmejl och respit. Betald återhämtning stoppar ännu
+   köade betalningsvarningar.
+7. **Återstår – offline eller tjänstefel:** abonnemangsköp är avstängt, men lokal
+   tidsregistrering fungerar och lagrade tider och fakturor finns kvar.
+8. **Återstår – mejllänken utloggad:** öppna abonnemangsmejlets knapp
+   ”Logga in och hantera abonnemang” i ett privat webbläsarfönster. Efter inloggning
+   ska Konto → Abonnemang visas. Länken får inte ensam autentisera eller säga upp kontot.
+9. **Återstår – ägarkontot:** det befintliga ägarkontot behåller faktureringsåtkomst
+   utan krav på att köpa ett abonnemang.
+
+V20 skapar en beständig utskicksjournal. Inga nya konfigurationsvariabler behövs.
+Skarpa köp och ändrade utrullningsflaggor ingår inte i etapp 4.
 
 ## Etapp 5: tester och driftsäkerhet
 

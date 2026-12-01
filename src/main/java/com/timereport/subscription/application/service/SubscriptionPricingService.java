@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public class SubscriptionPricingService implements SubscriptionPricing {
@@ -27,6 +28,11 @@ public class SubscriptionPricingService implements SubscriptionPricing {
     @Override
     public List<SubscriptionPriceModel> list() {
         return List.copyOf(repository.list());
+    }
+
+    @Override
+    public Optional<SubscriptionPriceModel> find(UUID id) {
+        return id == null ? Optional.empty() : repository.find(id);
     }
 
     @Override

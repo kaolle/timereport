@@ -53,6 +53,19 @@ class SubscriptionPurchaseServiceTest {
     }
 
     @Test
+    void changedOfferCannotStartCheckoutAtAnUnseenPrice() {
+        UUID account = UUID.randomUUID();
+        var attempt = attempt(account, SubscriptionPlan.MONTHLY, CheckoutAttempt.State.CREATING);
+        var selected = price(SubscriptionPlan.MONTHLY);
+        when(repository.reserve(account, SubscriptionPlan.MONTHLY, NOW)).thenReturn(attempt);
+        when(prices.forCheckout(account, attempt.id(), SubscriptionPlan.MONTHLY)).thenReturn(selected);
+        assertThrows(SubscriptionPurchaseConflict.class,
+                () -> service.checkout(account, SubscriptionPlan.MONTHLY, UUID.randomUUID()));
+        verify(billing, never()).createCustomer(any(), anyString(), anyString());
+        verify(billing, never()).createCheckout(any(), any(), anyString(), any(), anyString());
+    }
+
+    @Test
     void duplicateClickReusesTheSameStripeSession() {
         UUID account = UUID.randomUUID();
         var attempt = new CheckoutAttempt(UUID.randomUUID(), account, SubscriptionPlan.YEARLY,

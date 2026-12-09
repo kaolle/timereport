@@ -430,14 +430,20 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         $('invoice-draft-result').replaceChildren(feedback);
         status('invoice-draft-status', 'Välj kund och skapa ett nytt utkast.');
     }
-    $('invoice-kind').addEventListener('change', () => {
+    function updateInvoiceSelection() {
         const manual = document.querySelector('input[name="invoiceKind"]:checked').value === 'AMOUNT';
         $('invoice-month-field').hidden = manual;
         $('invoice-draft-month').required = !manual;
-        $('invoice-draft-load').textContent = manual ? 'Skapa beloppsfaktura' : 'Hämta fakturaunderlag';
+        $('invoice-draft-load').hidden = manual;
         clearDraft();
-    });
-    for (const id of ['invoice-draft-customer', 'invoice-draft-month']) $(id).addEventListener('change', clearDraft);
+        if (manual) {
+            if ($('invoice-draft-customer').value) loadDraft();
+            else status('invoice-draft-status', 'Välj kund för att fylla i beloppsfakturan.');
+        }
+    }
+    $('invoice-kind').addEventListener('change', updateInvoiceSelection);
+    $('invoice-draft-customer').addEventListener('change', updateInvoiceSelection);
+    $('invoice-draft-month').addEventListener('change', clearDraft);
     const now = new Date();
     $('invoice-draft-month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     $('invoice-draft-form').addEventListener('submit', loadDraft);

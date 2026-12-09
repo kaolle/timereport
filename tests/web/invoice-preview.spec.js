@@ -556,7 +556,8 @@ test('amount invoices use description and money without hours and retain preview
     const state = await setup(page, context);
     await page.getByRole('radio', {name: 'Beloppsfaktura utan timmar', exact: true}).check();
     await expect(page.locator('#invoice-month-field')).toBeHidden();
-    await page.getByRole('button', {name: 'Skapa beloppsfaktura', exact: true}).click();
+    await expect(page.locator('[data-amount-line]')).toHaveCount(1);
+    await expect(page.locator('#invoice-draft-load')).toBeHidden();
     await page.locator('[data-amount-line] [name="description"]').fill('Extra kostnad vid byte av teleoperatör');
     await page.locator('[data-amount-line] [name="amount"]').fill('1250.50');
     await page.locator('[data-amount-line] [name="vat"]').fill('25');
@@ -587,7 +588,8 @@ test('amount invoices use description and money without hours and retain preview
 test('amount invoices validate rows and offer invoice type radio buttons', async ({page, context}) => {
     const state = await setup(page, context);
     await page.getByRole('radio', {name: 'Beloppsfaktura utan timmar', exact: true}).check();
-    await page.getByRole('button', {name: 'Skapa beloppsfaktura', exact: true}).click();
+    await expect(page.locator('[data-amount-line]')).toHaveCount(1);
+    await expect(page.locator('#invoice-draft-load')).toBeHidden();
     await page.getByRole('button', {name: 'Förhandsgranska PDF', exact: true}).click();
     await expect(page.locator('#invoice-draft-status')).toContainText('Ange beskrivning');
     expect(state.previews).toHaveLength(0);
@@ -598,4 +600,20 @@ test('amount invoices validate rows and offer invoice type radio buttons', async
     const customer = await page.locator('#invoice-draft-customer').boundingBox();
     expect(Math.abs(month.y - customer.y)).toBeLessThan(2);
     await expect(page.locator('#invoice-draft-result [data-amount-line]')).toHaveCount(0);
+});
+
+
+test('selecting a customer after amount invoice type opens the amount form automatically', async ({page, context}) => {
+    await setup(page, context);
+    await page.locator('#invoice-draft-customer').selectOption('');
+    await page.getByRole('radio', {name: 'Beloppsfaktura utan timmar', exact: true}).check();
+    await expect(page.locator('[data-amount-line]')).toHaveCount(0);
+    await expect(page.locator('#invoice-draft-status')).toContainText('Välj kund');
+    await page.locator('#invoice-draft-customer').selectOption(customerId);
+    await expect(page.locator('[data-amount-line]')).toHaveCount(1);
+    await page.locator('[data-amount-line] [name="description"]').fill('Extra kostnad');
+    await page.locator('#invoice-draft-customer').selectOption('');
+    await expect(page.locator('[data-amount-line]')).toHaveCount(0);
+    await page.locator('#invoice-draft-customer').selectOption(customerId);
+    await expect(page.locator('[data-amount-line] [name="description"]')).toHaveValue('');
 });

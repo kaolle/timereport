@@ -924,7 +924,7 @@ stored locally for offline use; a slow server never blocks opening the app.
 Välj **Fakturering → Ny faktura → Beloppsfaktura utan timmar**. Registrera kunden
 under **Kunder**, ange kontaktperson
 under **Kundens referens** samt faktura- och kontaktadress för e-post. Ingen kundkod krävs.
-Välj kunden och klicka **Skapa beloppsfaktura**. Ange en eller flera beskrivningar,
+När fakturatyp och kund är valda öppnas beloppsformuläret automatiskt. Ange en eller flera beskrivningar,
 belopp exklusive moms och valbar momssats. Förhandsgranska PDF:en innan **Godkänn och
 utfärda fakturan**. Ändrade rader kräver en ny förhandsgranskning. Beloppsrader ändrar
 inte tidsregistreringar och blockeras inte av osynkroniserad arbetstid.

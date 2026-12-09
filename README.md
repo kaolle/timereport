@@ -918,3 +918,26 @@ Migration V19 stores the global setting. `GET /api/appearance` exposes only the 
 `POST /api/admin/appearance` requires both an admin JWT and a current database admin role.
 Open apps refresh the theme when they become visible or reconnect. The last theme is
 stored locally for offline use; a slow server never blocks opening the app.
+
+## Beloppsfakturor utan tidsregistreringar
+
+Välj **Fakturering → Ny faktura → Beloppsfaktura utan timmar**. Registrera kunden
+under **Kunder**, ange kontaktperson
+under **Kundens referens** samt faktura- och kontaktadress för e-post. Ingen kundkod krävs.
+Välj kunden och klicka **Skapa beloppsfaktura**. Ange en eller flera beskrivningar,
+belopp exklusive moms och valbar momssats. Förhandsgranska PDF:en innan **Godkänn och
+utfärda fakturan**. Ändrade rader kräver en ny förhandsgranskning. Beloppsrader ändrar
+inte tidsregistreringar och blockeras inte av osynkroniserad arbetstid.
+
+Fakturan använder samma nummerserie, kunduppgifter, leveransdialog och historik som
+tidsfakturor. PDF:en visar beskrivning och belopp utan timmar/timpris. Kontaktpersonen
+visas som **Er referens** och kontaktens e-post följer befintliga CC-standardvärden.
+Flera separata beloppsfakturor kan utfärdas för samma kund och månad. Samma utkast-ID
+kan återförsökas utan en ny faktura; samma ID med ändrat innehåll avvisas.
+
+Migrering **V21** behåller månadsunikheten för tidsfakturor och lägger till fakturatyp
+samt ett kontoavgränsat request-ID. Gamla fakturasnapshots utan typ läses som tidsfakturor.
+API: `POST /api/invoicing/amount/pdf` för preview och `POST /api/invoicing/amount/invoices`
+för utfärdande. Båda använder `customerId` och `lines` med `description`, `amount`,
+`vatPercent`. Vid utfärdande krävs även UUID-fältet `requestId`, som behålls vid återförsök.
+Befintlig kontoavgränsning och abonnemangskontroll gäller även dessa endpoints.

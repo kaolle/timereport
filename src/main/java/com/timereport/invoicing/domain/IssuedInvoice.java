@@ -13,8 +13,9 @@ import java.util.UUID;
 public record IssuedInvoice(UUID id, int invoiceNumber, String periodMonth, LocalDate invoiceDate, LocalDate dueDate,
                             Instant issuedAt, SellerBillingProfile seller, BillingCustomer customer,
                             List<Line> lines, List<VatTotal> vatTotals, BigDecimal netAmount,
-                            BigDecimal vatAmount, BigDecimal totalAmount) {
+                            BigDecimal vatAmount, BigDecimal totalAmount, InvoiceKind kind) {
     public IssuedInvoice {
+        kind = kind == null ? InvoiceKind.TIME : kind;
         Objects.requireNonNull(id);
         Objects.requireNonNull(periodMonth);
         Objects.requireNonNull(invoiceDate);

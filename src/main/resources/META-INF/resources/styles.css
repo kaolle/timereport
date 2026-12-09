@@ -985,3 +985,15 @@ dialog p { font-size: 14px; color: var(--muted); }
 .subscription-offer button { font-size: 14px; }
 .subscription-actions { margin-top: 18px; }
 @media (max-width: 560px) { .subscription-offers { grid-template-columns: 1fr; } }
+
+.invoice-amount-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, .7fr); align-items: end; }
+@media (max-width: 760px) {
+    .invoice-amount-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .invoice-amount-fields .field:first-child { grid-column: 1 / -1; }
+}
+
+.invoice-kind legend { margin-bottom: 8px; font-weight: 600; }
+.invoice-kind-options { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.invoice-kind-options label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.invoice-kind-options input { width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; flex-shrink: 0; accent-color: var(--green); }
+.invoice-selection-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

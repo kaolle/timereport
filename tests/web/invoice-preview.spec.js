@@ -63,7 +63,9 @@ async function setup(page, context, {profile = sellerProfile} = {}) {
         });
     });
     await context.route('**/api/**', async route => {
-        const path = new URL(route.request().url()).pathname;
+        const actualPath = new URL(route.request().url()).pathname;
+        const path = actualPath === '/api/invoicing/amount/pdf' ? '/api/invoicing/draft/pdf'
+            : actualPath === '/api/invoicing/amount/invoices' ? '/api/invoicing/invoices' : actualPath;
         if (path === '/api/auth/refresh') return route.fulfill({
             json: {
                 accessToken: 'preview-access', expiresIn: 300,
@@ -547,4 +549,53 @@ test('a subscription rejection offers account navigation and preserves edited co
     await page.getByRole('button', {name: 'Fakturering', exact: true}).click();
     await expect(page.locator('#invoicing-coming-soon')).toBeHidden();
     await expect(page.locator('#seller-name')).toHaveValue('Mitt osparade företag');
+});
+
+
+test('amount invoices use description and money without hours and retain preview, issue and delivery flow', async ({page, context}) => {
+    const state = await setup(page, context);
+    await page.getByRole('radio', {name: 'Beloppsfaktura utan timmar', exact: true}).check();
+    await expect(page.locator('#invoice-month-field')).toBeHidden();
+    await page.getByRole('button', {name: 'Skapa beloppsfaktura', exact: true}).click();
+    await page.locator('[data-amount-line] [name="description"]').fill('Extra kostnad vid byte av teleoperatör');
+    await page.locator('[data-amount-line] [name="amount"]').fill('1250.50');
+    await page.locator('[data-amount-line] [name="vat"]').fill('25');
+    await expect(page.getByLabel('Timmar', {exact: true})).toHaveCount(0);
+    await expect(page.locator('#invoice-draft-result').getByLabel('Timpris', {exact: true})).toHaveCount(0);
+    await page.getByRole('button', {name: 'Förhandsgranska PDF', exact: true}).click();
+    await expect(page.locator('#invoice-issue-button')).toBeEnabled();
+    expect(state.previews.at(-1)).toMatchObject({customerId, lines: [{description: 'Extra kostnad vid byte av teleoperatör', amount: 1250.50, vatPercent: 25}]});
+    expect(state.previews.at(-1).requestId).toMatch(/^[a-f0-9-]{36}$/);
+    await page.locator('[data-amount-line] [name="amount"]').fill('1500');
+    await expect(page.locator('#invoice-issue-button')).toBeDisabled();
+    await page.getByRole('button', {name: 'Lägg till beloppsrad', exact: true}).click();
+    const row = page.locator('[data-amount-line]').last();
+    await row.locator('[name="description"]').fill('Extra avgift');
+    await row.locator('[name="amount"]').fill('200');
+    await row.locator('[name="vat"]').fill('0');
+    await row.getByRole('button', {name: 'Ta bort raden', exact: true}).click();
+    await page.getByRole('button', {name: 'Förhandsgranska PDF', exact: true}).click();
+    await expect(page.locator('#invoice-issue-button')).toBeEnabled();
+    await page.screenshot({path: '/tmp/amount-invoice-mobile.png'});
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#invoice-issue-button').click();
+    await expect(page.locator('#invoice-delivery-dialog')).toBeVisible();
+    await expect(page.getByLabel('Till e-postadress', {exact: true})).toHaveValue('customer@example.test');
+    expect(state.issued).toBe(1);
+});
+
+test('amount invoices validate rows and offer invoice type radio buttons', async ({page, context}) => {
+    const state = await setup(page, context);
+    await page.getByRole('radio', {name: 'Beloppsfaktura utan timmar', exact: true}).check();
+    await page.getByRole('button', {name: 'Skapa beloppsfaktura', exact: true}).click();
+    await page.getByRole('button', {name: 'Förhandsgranska PDF', exact: true}).click();
+    await expect(page.locator('#invoice-draft-status')).toContainText('Ange beskrivning');
+    expect(state.previews).toHaveLength(0);
+    await expect(page.getByRole('button', {name: 'Lägg till kund med kontaktperson', exact: true})).toHaveCount(0);
+    await page.getByRole('radio', {name: 'Tidsfaktura', exact: true}).check();
+    await expect(page.locator('#invoice-month-field')).toBeVisible();
+    const month = await page.locator('#invoice-draft-month').boundingBox();
+    const customer = await page.locator('#invoice-draft-customer').boundingBox();
+    expect(Math.abs(month.y - customer.y)).toBeLessThan(2);
+    await expect(page.locator('#invoice-draft-result [data-amount-line]')).toHaveCount(0);
 });

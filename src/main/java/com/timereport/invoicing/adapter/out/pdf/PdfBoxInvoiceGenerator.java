@@ -85,7 +85,7 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
         meta(stream, metaX, metaY - 28, "Fakturadatum", DATE.format(invoice.invoiceDate()));
         meta(stream, metaX, metaY - 56, "Betalningsvillkor", invoice.customer().paymentTermsDays() + " dagar");
         meta(stream, metaX, metaY - 84, "Förfallodatum", DATE.format(invoice.dueDate()));
-        meta(stream, metaX, metaY - 112, "Period", MONTH.format(YearMonth.parse(invoice.periodMonth()).atDay(1)));
+        if (invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.TIME) meta(stream, metaX, metaY - 112, "Period", MONTH.format(YearMonth.parse(invoice.periodMonth()).atDay(1)));
 
         roundedPanel(stream, LEFT - 4, 604, 290, 168);
         roundedHeader(stream, LEFT - 4, 744, 290, 24, "FAKTURERAS TILL");
@@ -106,7 +106,7 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
         if (!customer.ourReference().isBlank())
             text(stream, LEFT, refsY - 28, REGULAR, 9, "Vår referens: " + customer.ourReference());
 
-        text(stream, LEFT, 580, BOLD, 10, "Konsulttjänster - " + MONTH.format(YearMonth.parse(invoice.periodMonth()).atDay(1)));
+        text(stream, LEFT, 580, BOLD, 10, invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.AMOUNT ? "Fakturaposter" : "Konsulttjänster - " + MONTH.format(YearMonth.parse(invoice.periodMonth()).atDay(1)));
         page.y = 532;
         return page;
     }
@@ -126,16 +126,18 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
                 end++;
             }
             roundedPanel(page.stream, LEFT - 4, bottom + 9, RIGHT - LEFT + 8, panelTop - bottom - 9);
-            tableHeader(page.stream, page.y + 22);
+            tableHeader(page.stream, page.y + 22, invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.AMOUNT);
             for (; index < end; index++) {
                 var line = invoice.lines().get(index);
-                String label = line.customerCode() + " - " + line.description();
+                String label = (line.customerCode().isBlank() ? "" : line.customerCode() + " - ") + line.description();
                 var wrapped = wrap(label, REGULAR, 8, 220);
                 float rowBottom = page.y - rowHeight(line);
                 for (int i = 0; i < wrapped.size(); i++)
                     text(page.stream, LEFT, page.y - i * 11, REGULAR, 8, wrapped.get(i));
-                text(page.stream, 300, page.y, REGULAR, 8, hours(line.workedMinutes()));
-                textRight(page.stream, 397, page.y, REGULAR, 8, amount(line.hourlyRate(), invoice));
+                if (invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.TIME) {
+                    text(page.stream, 300, page.y, REGULAR, 8, hours(line.workedMinutes()));
+                    textRight(page.stream, 397, page.y, REGULAR, 8, amount(line.hourlyRate(), invoice));
+                }
                 textRight(page.stream, RIGHT, page.y, REGULAR, 8, amount(line.netAmount(), invoice));
                 page.y = rowBottom - 10;
             }
@@ -148,7 +150,7 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
     }
 
     private float rowHeight(IssuedInvoice.Line line) throws IOException {
-        return Math.max(28, wrap(line.customerCode() + " - " + line.description(), REGULAR, 8, 220).size() * 11 + 10);
+        return Math.max(28, wrap((line.customerCode().isBlank() ? "" : line.customerCode() + " - ") + line.description(), REGULAR, 8, 220).size() * 11 + 10);
     }
 
     private void drawTotals(Page page, IssuedInvoice invoice) throws IOException {
@@ -190,11 +192,13 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
         }
     }
 
-    private void tableHeader(PDPageContentStream stream, float y) throws IOException {
+    private void tableHeader(PDPageContentStream stream, float y, boolean amount) throws IOException {
         roundedHeader(stream, LEFT - 4, y - 9, RIGHT - LEFT + 8, 27, "");
-        headerText(stream, LEFT, y, "TJÄNST / KUNDKOD");
-        headerTextRight(stream, 322, y, "TIMMAR");
-        headerTextRight(stream, 397, y, "TIMPRIS");
+        headerText(stream, LEFT, y, amount ? "BESKRIVNING" : "TJÄNST / KUNDKOD");
+        if (!amount) {
+            headerTextRight(stream, 322, y, "TIMMAR");
+            headerTextRight(stream, 397, y, "TIMPRIS");
+        }
         headerTextRight(stream, RIGHT, y, "BELOPP");
     }
 

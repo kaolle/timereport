@@ -1,3 +1,4 @@
+import {renderAmountLines} from './invoice-amount-lines.js';
 import {authenticatedFetch} from './auth.js';
 import {formatMinutes} from './domain.js';
 import {snapshot} from './storage.js';
@@ -11,6 +12,7 @@ function status(id, value) {
 
 export function configureInvoiceDraft({request, getCustomers, getProfile, showCompany, invoiceDelivery}) {
     let previewUrl = null;
+    let amountEditor;
     let previewReadySignature = null;
     const missingProfileMessage = 'Du har inte registrerat ditt företag. Fyll i och spara uppgifterna under Ditt företag först.';
 
@@ -53,6 +55,7 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
     }
 
     function invoicePayload(draft) {
+        if (draft.manual) return {customerId: draft.customerId, lines: amountEditor.lines(), requestId: draft.requestId};
         const adjustments = [...$('invoice-adjustment-list').querySelectorAll('[data-invoice-code]')].map(card => {
             const value = name => card.querySelector(`[name="${name}"]`);
             const hours = value('hours');
@@ -94,20 +97,20 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         // Keep the same live status element when rebuilding the editor, near its actions.
         const feedback = $('invoice-draft-status');
         result.replaceChildren(feedback);
-        const invoiceLines = monthlyInvoiceLines(draft);
+        const invoiceLines = draft.manual ? [{}] : monthlyInvoiceLines(draft);
         const summary = node('div', 'invoice-draft-summary');
         summary.append(node('p', 'eyebrow', `UTKAST · ${draft.customerName} · ${draft.month}`),
-            node('strong', '', `${formatMinutes(draft.workedMinutes)} synkroniserad tid i underlaget`),
-            node('p', '', 'Fakturans slutliga timmar och belopp räknas om efter dina ändringar och visas i PDF-förhandsvisningen.'),
-            node('p', 'field-help', 'Visa tidsunderlag öppnar veckosammanställningen före fakturaändringar.'));
+            node('strong', '', draft.manual ? 'Beloppsfaktura utan tidsregistreringar' : `${formatMinutes(draft.workedMinutes)} synkroniserad tid i underlaget`),
+            node('p', '', draft.manual ? 'Ange beskrivning och belopp exklusive moms. Slutbelopp och moms visas i PDF-förhandsvisningen.' : 'Fakturans slutliga timmar och belopp räknas om efter dina ändringar och visas i PDF-förhandsvisningen.'),
+            node('p', 'field-help', draft.manual ? 'Ingen kundkod eller registrerad tid krävs. Beloppsfakturan påverkar inte tidsregistreringarna.' : 'Visa tidsunderlag öppnar veckosammanställningen före fakturaändringar.'));
         result.append(summary);
         const editor = node('section', 'invoice-adjustment-section');
         editor.append(node('h4', '', 'Fakturarader · redigera utkastet'));
-        editor.append(node('p', 'field-help', 'Ändra beskrivning, timmar, timpris eller moms. Noll timmar tar bort raden från utkastet. Utkastet sparas inte på servern; ändringarna påverkar inte tidsregistreringarna.'));
+        editor.append(node('p', 'field-help', draft.manual ? 'Lägg till en eller flera poster. Utkastet sparas inte på servern.' : 'Ändra beskrivning, timmar, timpris eller moms. Noll timmar tar bort raden från utkastet. Utkastet sparas inte på servern; ändringarna påverkar inte tidsregistreringarna.'));
         const editorList = node('div', 'invoice-adjustment-list');
         editorList.id = 'invoice-adjustment-list';
         let rowNumber = 0;
-        for (const line of invoiceLines) {
+        for (const line of draft.manual ? [] : invoiceLines) {
             const card = node('div', 'invoice-adjustment-card');
             card.dataset.invoiceCode = line.customerCode;
             card.append(node('strong', '', line.customerCode));
@@ -139,6 +142,7 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
             editorList.append(card);
             rowNumber++;
         }
+        if (draft.manual) amountEditor = renderAmountLines(editorList, {vatPercent: getProfile().profile?.defaultVatPercent, onChange: invalidatePreview});
         editor.append(editorList);
         result.append(editor);
         const controls = node('div', 'invoice-draft-controls');
@@ -182,6 +186,7 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         preview.append(open, frame);
         result.append(preview);
         for (const input of editorList.querySelectorAll('input')) input.addEventListener('input', invalidatePreview);
+        if (draft.manual) return;
         const source = node('section');
         source.id = 'invoice-source-panel';
         source.hidden = true;
@@ -262,7 +267,7 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
             draftError(missingProfileMessage);
             return;
         }
-        if (await pendingLocalCount(draft.month)) {
+        if (!draft.manual && await pendingLocalCount(draft.month)) {
             status('invoice-draft-status', 'Synka månadens lokala registreringar och hämta underlaget igen innan du förhandsgranskar fakturan.');
             button.disabled = true;
             return;
@@ -278,7 +283,7 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         status('invoice-draft-status', 'Skapar PDF-förhandsvisning av utkastet …');
         const profileSignature = JSON.stringify(getProfile().profile);
         try {
-            const response = await authenticatedFetch('/api/invoicing/draft/pdf', {
+            const response = await authenticatedFetch(draft.manual ? '/api/invoicing/amount/pdf' : '/api/invoicing/draft/pdf', {
                 method: 'POST', cache: 'no-store', timeoutMs: 30000,
                 headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
             });
@@ -313,7 +318,7 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
     }
 
     async function issueDraft(draft, button) {
-        if (await pendingLocalCount(draft.month)) {
+        if (!draft.manual && await pendingLocalCount(draft.month)) {
             status('invoice-draft-status', 'Synka alla lokala registreringar för månaden och hämta ett nytt underlag innan du utfärdar fakturan.');
             button.disabled = true;
             return;
@@ -330,12 +335,12 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
             button.disabled = true;
             return;
         }
-        const summary = `${draft.customerName}, ${draft.month}`;
+        const summary = `${draft.customerName}, ${draft.manual ? 'beloppsfaktura' : draft.month}`;
         if (!window.confirm(`Utfärda fakturan för ${summary}? Detta tilldelar ett permanent fakturanummer och låser fakturans innehåll.`)) return;
         button.disabled = true;
         status('invoice-draft-status', 'Utfärdar fakturan och skapar PDF …');
         try {
-            const response = await authenticatedFetch('/api/invoicing/invoices', {
+            const response = await authenticatedFetch(draft.manual ? '/api/invoicing/amount/invoices' : '/api/invoicing/invoices', {
                 method: 'POST', cache: 'no-store', timeoutMs: 30000,
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload)
@@ -379,7 +384,8 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         }
         const month = $('invoice-draft-month').value;
         const customerId = $('invoice-draft-customer').value;
-        if (!month || !customerId) {
+        const manual = document.querySelector('input[name="invoiceKind"]:checked').value === 'AMOUNT';
+        if ((!manual && !month) || !customerId) {
             status('invoice-draft-status', 'Välj månad och kund.');
             return;
         }
@@ -387,6 +393,13 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         button.disabled = true;
         status('invoice-draft-status', 'Beräknar underlaget från synkroniserade tider …');
         try {
+            if (manual) {
+                const customer = getCustomers().find(customer => customer.id === customerId);
+                if (!customer) throw new Error('Välj en registrerad kund.');
+                renderDraft({manual: true, requestId: crypto.randomUUID(), customerId, customerName: customer.name, month: 'Beloppsfaktura', weeks: [], unallocated: []});
+                status('invoice-draft-status', 'Ange fakturaposter och förhandsgranska PDF:en innan du utfärdar fakturan.');
+                return;
+            }
             const query = new URLSearchParams({month, customerId});
             const draft = await request(`/api/invoicing/draft?${query}`);
             const pendingCount = await pendingLocalCount(month);
@@ -411,6 +424,20 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
     }
 
 
+    function clearDraft() {
+        invalidatePreview();
+        const feedback = $('invoice-draft-status');
+        $('invoice-draft-result').replaceChildren(feedback);
+        status('invoice-draft-status', 'Välj kund och skapa ett nytt utkast.');
+    }
+    $('invoice-kind').addEventListener('change', () => {
+        const manual = document.querySelector('input[name="invoiceKind"]:checked').value === 'AMOUNT';
+        $('invoice-month-field').hidden = manual;
+        $('invoice-draft-month').required = !manual;
+        $('invoice-draft-load').textContent = manual ? 'Skapa beloppsfaktura' : 'Hämta fakturaunderlag';
+        clearDraft();
+    });
+    for (const id of ['invoice-draft-customer', 'invoice-draft-month']) $(id).addEventListener('change', clearDraft);
     const now = new Date();
     $('invoice-draft-month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     $('invoice-draft-form').addEventListener('submit', loadDraft);

@@ -33,7 +33,7 @@ public class QueuedInvoiceMail implements InvoiceMail {
         var seller = invoice.seller();
         String name = seller.sellerName().replaceAll("[\\p{Cntrl}]", " ");
         String text = "Hej!\n\nBifogat finns faktura " + invoice.invoiceNumber() + " från " + name
-                + " för " + invoice.periodMonth() + ".\n\n"
+                + (invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.TIME ? " för " + invoice.periodMonth() : "") + ".\n\n"
                 + (delivery.message().isBlank() ? "" : delivery.message() + "\n\n") + "Vid frågor kan du skicka mejl till " + replyTo + ".\n\nMed vänlig hälsning\n"
                 + name + "\nSkickat via Tidrapporten";
         queue.enqueue(new MailReference(identity.accountId(), "invoice", delivery.id()),

@@ -104,3 +104,10 @@ med gemensamma stilar för huvudåtgärder, övriga åtgärder och borttagning.
 2. En faktura har en månadsrad per kundkod. Raden kan justeras före utfärdande.
 3. Utfärdade fakturor kan laddas ned eller skickas med e-post, och betalning markeras manuellt.
 4. Vilka momsfall behöver stöd från start, särskilt om fakturamottagare finns utanför Sverige?
+
+### Beloppsfakturor utan timmar (implementerat)
+
+Ny faktura kan även skapas direkt från kundregistret med fria beloppsrader, beskrivning
+och moms. Ingen kundkod eller arbetad tid krävs. Preview, nummerserie, arkivering och
+mejl-/PDF-leverans återanvänds. V21 skiljer beloppsfakturor från månadsunika tidsfakturor
+och skyddar återförsök av samma utkast mot dubbelt utfärdande.

@@ -288,14 +288,22 @@
             <p id="invoicing-status" class="field-help" role="status"></p>
             <section id="invoice-panel-new" role="tabpanel" data-invoice-panel="new" aria-labelledby="invoice-tab-new">
                 <h3 id="invoice-draft-title">Ny faktura</h3>
-                <p class="field-help">Utkastet bygger på synkroniserade tider. Granska och justera fakturaraderna innan
+                <p class="field-help">Välj tidsfaktura från synkroniserade tider eller beloppsfaktura utan timmar. Granska fakturaraderna innan
                     du förhandsgranskar PDF:en och utfärdar fakturan. Ändringarna påverkar inte dina
                     tidsregistreringar.</p>
                 <form id="invoice-draft-form" class="billing-form">
-                    <div class="billing-grid">
-                        <div class="field"><label for="invoice-draft-month">Månad</label><input id="invoice-draft-month" type="month" required></div>
+                    <fieldset id="invoice-kind" class="invoice-kind">
+                        <legend>Typ av faktura</legend>
+                        <div class="invoice-kind-options">
+                            <label><input type="radio" name="invoiceKind" value="TIME" checked> Tidsfaktura</label>
+                            <label><input type="radio" name="invoiceKind" value="AMOUNT"> Beloppsfaktura utan timmar</label>
+                        </div>
+                    </fieldset>
+                    <div class="billing-grid invoice-selection-grid">
+                        <div id="invoice-month-field" class="field"><label for="invoice-draft-month">Månad</label><input id="invoice-draft-month" type="month" required></div>
                         <div class="field"><label for="invoice-draft-customer">Fakturera kund</label><select id="invoice-draft-customer" required><option value="">Välj kund…</option></select></div>
                     </div>
+                    <p class="field-help">Kunder läggs upp under Kunder. Kontaktpersonens namn anges som Kundens referens. Kundkod behövs bara för tidsfakturor.</p>
                     <button id="invoice-draft-load" class="primary-button" type="submit">Hämta fakturaunderlag</button>
                 </form>
                 <p id="invoice-draft-status" class="field-help" role="status" tabindex="-1"></p>

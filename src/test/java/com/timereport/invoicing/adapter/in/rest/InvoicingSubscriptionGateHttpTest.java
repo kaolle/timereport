@@ -36,6 +36,9 @@ class InvoicingSubscriptionGateHttpTest {
         given().auth().oauth2(token).get("/api/subscription").then().statusCode(200)
                 .body("entitled", equalTo(false), "invoicingAvailable", equalTo(false),
                         "invoicingBlockReason", equalTo("SUBSCRIPTION_REQUIRED"));
+        for (String endpoint : new String[]{"/api/invoicing/amount/pdf", "/api/invoicing/amount/invoices"})
+            given().auth().oauth2(token).contentType("application/json").body("{}")
+                    .post(endpoint).then().statusCode(403).body("code", equalTo("SUBSCRIPTION_REQUIRED"));
         for (String path : new String[]{"profile", "customers", "invoices", "draft"})
             given().auth().oauth2(token).get("/api/invoicing/" + path).then().statusCode(403)
                     .body("code", equalTo("SUBSCRIPTION_REQUIRED"));

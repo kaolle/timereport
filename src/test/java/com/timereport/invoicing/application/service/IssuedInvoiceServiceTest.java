@@ -36,7 +36,7 @@ class IssuedInvoiceServiceTest {
         var customer = new BillingCustomer(UUID.randomUUID(), "1", "Kund AB", "", "Gatan 2", "12345", "Ort", "Sverige", "", "", "customer@example.test", "", "", 30, "contact@example.test");
         var line = new IssuedInvoice.Line("CODE", "Arbete", 60, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN);
         var invoice = new IssuedInvoice(UUID.randomUUID(), 1063, "2026-10", LocalDate.of(2026, 10, 25), LocalDate.of(2026, 11, 24), clock.instant(), seller, customer,
-                List.of(line), List.of(), BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN);
+                List.of(line), List.of(), BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, com.timereport.invoicing.domain.InvoiceKind.TIME);
         return new IssuedInvoiceDocument(invoice, new byte[]{1, 2, 3});
     }
 

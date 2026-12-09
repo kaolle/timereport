@@ -92,9 +92,27 @@ public class JdbcInvoiceRepository implements InvoiceRepository {
 
     @Override
     @Transactional(Transactional.TxType.MANDATORY)
-    public void save(IssuedInvoice invoice, byte[] pdf) {
-        String sql = "INSERT INTO issued_invoices(id,account_id,invoice_number,period_month,customer_id,invoice_date,due_date,issued_at,snapshot,pdf) "
-                + "VALUES(?,?,?,?,?,?,?,?,?::jsonb,?)";
+    public void save(IssuedInvoice invoice, byte[] pdf) { persist(invoice, pdf, null); }
+
+    @Override
+    @Transactional(Transactional.TxType.MANDATORY)
+    public void saveAmount(IssuedInvoice invoice, byte[] pdf, java.util.UUID requestId) { persist(invoice, pdf, requestId); }
+
+    @Override
+    public Optional<IssuedInvoiceDocument> findAmountRequest(java.util.UUID requestId) {
+        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(
+                "SELECT invoice_number FROM issued_invoices WHERE account_id=? AND request_id=? AND invoice_kind='AMOUNT'")) {
+            statement.setObject(1, identity.accountId());
+            statement.setObject(2, requestId);
+            try (var rows = statement.executeQuery()) {
+                return rows.next() ? findDocument(rows.getInt(1)) : Optional.empty();
+            }
+        } catch (SQLException failure) { throw databaseError(failure); }
+    }
+
+    private void persist(IssuedInvoice invoice, byte[] pdf, java.util.UUID requestId) {
+        String sql = "INSERT INTO issued_invoices(id,account_id,invoice_number,period_month,customer_id,invoice_date,due_date,issued_at,snapshot,pdf,invoice_kind,request_id) "
+                + "VALUES(?,?,?,?,?,?,?,?,?::jsonb,?,?,?)";
         try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(sql)) {
             statement.setObject(1, invoice.id());
             statement.setObject(2, identity.accountId());
@@ -106,6 +124,8 @@ public class JdbcInvoiceRepository implements InvoiceRepository {
             statement.setTimestamp(8, Timestamp.from(invoice.issuedAt()));
             statement.setString(9, json(invoice));
             statement.setBytes(10, pdf);
+            statement.setString(11, invoice.kind().name());
+            statement.setObject(12, requestId);
             statement.executeUpdate();
         } catch (SQLException e) {
             throw databaseError(e);

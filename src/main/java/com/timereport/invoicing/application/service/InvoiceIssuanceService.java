@@ -10,6 +10,8 @@ import com.timereport.invoicing.application.port.out.InvoiceCreationAccess;
 import com.timereport.invoicing.domain.IssuedInvoice;
 import com.timereport.invoicing.domain.IssuedInvoiceDocument;
 import com.timereport.invoicing.domain.InvoiceLineAdjustment;
+import com.timereport.invoicing.domain.InvoiceAmountLine;
+import com.timereport.invoicing.domain.InvoiceKind;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -53,6 +55,59 @@ public class InvoiceIssuanceService implements InvoiceIssuance {
     public IssuedInvoiceDocument issue(String month, UUID customerId, List<InvoiceLineAdjustment> adjustments) {
         access.requireAccess();
         return transaction.execute(() -> createDocument(month, customerId, invoices.allocateNextNumber(), adjustments, false));
+    }
+
+    @Override
+    public IssuedInvoiceDocument previewAmount(UUID customerId, List<InvoiceAmountLine> lines) {
+        access.requireAccess();
+        return createAmountDocument(customerId, lines, invoices.getNextNumber(), true, null);
+    }
+
+    @Override
+    public IssuedInvoiceDocument issueAmount(UUID customerId, List<InvoiceAmountLine> lines, UUID requestId) {
+        access.requireAccess();
+        if (requestId == null) throw new IllegalArgumentException("Ett unikt utkast-ID krävs.");
+        return transaction.execute(() -> {
+            var existing = invoices.findAmountRequest(requestId);
+            if (existing.isPresent()) {
+                var invoice = existing.get().invoice();
+                var savedLines = invoice.lines().stream().map(line -> new InvoiceAmountLine(line.description(), line.netAmount(), line.vatPercent())).toList();
+                if (!invoice.customer().id().equals(customerId) || !savedLines.equals(lines))
+                    throw new InvoicingConflict("Utkastet är redan utfärdat med annat innehåll. Kontrollera Fakturor innan du skapar ett nytt utkast.");
+                return existing.get();
+            }
+            return createAmountDocument(customerId, lines, invoices.allocateNextNumber(), false, requestId);
+        });
+    }
+
+    private IssuedInvoiceDocument createAmountDocument(UUID customerId, List<InvoiceAmountLine> amounts, int number, boolean preview, UUID requestId) {
+        if (customerId == null) throw new IllegalArgumentException("Välj en kund.");
+        if (amounts == null || amounts.isEmpty() || amounts.size() > 100)
+            throw new IllegalArgumentException("Fakturan måste ha 1–100 beloppsrader.");
+        var seller = settings.profile().orElseThrow(() -> new IllegalArgumentException(
+                "Du har inte registrerat ditt företag. Fyll i och spara uppgifterna under Ditt företag först."));
+        var customer = settings.customers().stream().filter(row -> row.id().equals(customerId)).findFirst()
+                .orElseThrow(() -> new InvoicingConflict("Kunden finns inte."));
+        var lines = amounts.stream().map(row -> IssuedInvoice.Line.builder().customerCode("").description(row.description())
+                .workedMinutes(0).hourlyRate(BigDecimal.ZERO).vatPercent(row.vatPercent()).netAmount(row.amount())
+                .vatAmount(row.vatAmount()).totalAmount(row.totalAmount()).build()).toList();
+        Map<BigDecimal, BigDecimal[]> taxes = new TreeMap<>();
+        lines.forEach(line -> {
+            var totals = taxes.computeIfAbsent(line.vatPercent().stripTrailingZeros(), ignored -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            totals[0] = totals[0].add(line.netAmount());
+            totals[1] = totals[1].add(line.vatAmount());
+        });
+        var vatTotals = taxes.entrySet().stream().map(entry -> new IssuedInvoice.VatTotal(entry.getKey(), entry.getValue()[0], entry.getValue()[1])).toList();
+        var net = lines.stream().map(IssuedInvoice.Line::netAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        var vat = lines.stream().map(IssuedInvoice.Line::vatAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        var date = LocalDate.now(BUSINESS_ZONE);
+        var invoice = IssuedInvoice.builder().id(UUID.randomUUID()).invoiceNumber(number).periodMonth(date.toString().substring(0, 7))
+                .invoiceDate(date).dueDate(date.plusDays(customer.paymentTermsDays())).issuedAt(Instant.now())
+                .seller(seller).customer(customer).kind(InvoiceKind.AMOUNT).lines(lines).vatTotals(vatTotals)
+                .netAmount(net).vatAmount(vat).totalAmount(net.add(vat)).build();
+        byte[] pdf = preview ? pdfGenerator.generateDraft(invoice) : pdfGenerator.generate(invoice);
+        if (!preview) invoices.saveAmount(invoice, pdf, requestId);
+        return new IssuedInvoiceDocument(invoice, pdf);
     }
 
     private IssuedInvoiceDocument createDocument(String month, UUID customerId, int invoiceNumber,

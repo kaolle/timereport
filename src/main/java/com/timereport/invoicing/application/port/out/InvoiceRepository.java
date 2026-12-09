@@ -16,6 +16,10 @@ public interface InvoiceRepository {
 
     void save(IssuedInvoice invoice, byte[] pdf);
 
+    void saveAmount(IssuedInvoice invoice, byte[] pdf, java.util.UUID requestId);
+
+    Optional<IssuedInvoiceDocument> findAmountRequest(java.util.UUID requestId);
+
     Optional<byte[]> findPdf(int invoiceNumber);
 
     Optional<IssuedInvoiceDocument> findDocument(int invoiceNumber);

@@ -987,3 +987,35 @@ dialog p { font-size: 14px; color: var(--muted); }
 .invoice-selection-grid > .field {
     margin-bottom: 0;
 }
+
+/* iOS WebKit can add the input's padding outside the specified month field width. */
+.invoice-month-control {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-inline: 12px;
+    border: 1px solid #cfd8ce;
+    border-radius: 9px;
+    background: #fdfefb;
+}
+
+.invoice-month-control:focus-within {
+    outline: 3px solid #8caa47;
+    outline-offset: 3px;
+}
+
+.invoice-month-control input {
+    appearance: none;
+    max-width: 100%;
+    min-height: 46px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+}
+
+.invoice-month-control input::-webkit-date-and-time-value { text-align: left; }
+
+@media (hover: none) and (pointer: coarse) {
+    .invoice-selection-grid { grid-template-columns: minmax(0, 1fr); }
+}

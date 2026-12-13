@@ -300,7 +300,10 @@
                         </div>
                     </fieldset>
                     <div class="billing-grid invoice-selection-grid">
-                        <div id="invoice-month-field" class="field"><label for="invoice-draft-month">Månad</label><input id="invoice-draft-month" type="month" required></div>
+                        <div id="invoice-month-field" class="field">
+                            <label for="invoice-draft-month">Månad</label>
+                            <div class="invoice-month-control"><input id="invoice-draft-month" type="month" required></div>
+                        </div>
                         <div class="field"><label for="invoice-draft-customer">Fakturera kund</label><select id="invoice-draft-customer" required><option value="">Välj kund…</option></select></div>
                     </div>
                     <p class="field-help">Kunder läggs upp under Kunder. Kontaktpersonens namn anges som Kundens referens. Kundkod behövs bara för tidsfakturor.</p>

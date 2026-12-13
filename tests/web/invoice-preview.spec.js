@@ -618,22 +618,35 @@ test('amount invoices validate rows and offer invoice type radio buttons', async
     await expect(page.getByRole('button', {name: 'Lägg till kund med kontaktperson', exact: true})).toHaveCount(0);
     await page.getByRole('radio', {name: 'Tidsfaktura', exact: true}).check();
     await expect(page.locator('#invoice-month-field')).toBeVisible();
-    const monthField = page.locator('#invoice-draft-month');
-    const customerField = page.getByLabel('Fakturera kund', {exact: true});
-    for (const width of [320, 412]) {
-        await page.setViewportSize({width, height: 900});
-        const month = await monthField.boundingBox();
-        const customer = await customerField.boundingBox();
+    await expect(page.locator('#invoice-draft-result [data-amount-line]')).toHaveCount(0);
+});
+
+test('time invoice fields fit the form in portrait and landscape on touchscreens', async ({page, context}) => {
+    await setup(page, context);
+    for (const viewport of [{width: 320, height: 568}, {width: 430, height: 932}, {width: 932, height: 430}]) {
+        await page.setViewportSize(viewport);
+        const month = await page.locator('.invoice-month-control').boundingBox();
+        const input = await page.locator('#invoice-draft-month').boundingBox();
+        const customer = await page.getByLabel('Fakturera kund', {exact: true}).boundingBox();
+        const panel = await page.locator('#invoice-draft-form').boundingBox();
         expect(customer.y).toBeGreaterThan(month.y + month.height);
         expect(customer.x).toBeCloseTo(month.x);
-        expect(customer.width).toBeCloseTo(month.width);
+        expect(customer.x + customer.width).toBeCloseTo(month.x + month.width);
+        expect(input.x + input.width).toBeLessThan(month.x + month.width);
+        expect(month.x + month.width).toBeLessThanOrEqual(panel.x + panel.width + 0.1);
     }
-    await page.setViewportSize({width: 1280, height: 900});
-    const month = await monthField.boundingBox();
-    const customer = await customerField.boundingBox();
-    expect(customer.y).toBeCloseTo(month.y);
-    expect(customer.x).toBeGreaterThan(month.x + month.width);
-    await expect(page.locator('#invoice-draft-result [data-amount-line]')).toHaveCount(0);
+});
+
+test.describe('desktop invoice layout', () => {
+    test.use({hasTouch: false, isMobile: false, viewport: {width: 1280, height: 900}});
+
+    test('time invoice fields share a row on desktop', async ({page, context}) => {
+        await setup(page, context);
+        const month = await page.locator('.invoice-month-control').boundingBox();
+        const customer = await page.getByLabel('Fakturera kund', {exact: true}).boundingBox();
+        expect(customer.y).toBeCloseTo(month.y);
+        expect(customer.x).toBeGreaterThan(month.x + month.width);
+    });
 });
 
 

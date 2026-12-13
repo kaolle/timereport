@@ -983,4 +983,7 @@ dialog p { font-size: 14px; color: var(--muted); }
 .invoice-kind-options { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 .invoice-kind-options label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .invoice-kind-options input { width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; flex-shrink: 0; accent-color: var(--green); }
-.invoice-selection-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+.invoice-selection-grid > .field {
+    margin-bottom: 0;
+}

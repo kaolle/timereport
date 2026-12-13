@@ -618,9 +618,21 @@ test('amount invoices validate rows and offer invoice type radio buttons', async
     await expect(page.getByRole('button', {name: 'Lägg till kund med kontaktperson', exact: true})).toHaveCount(0);
     await page.getByRole('radio', {name: 'Tidsfaktura', exact: true}).check();
     await expect(page.locator('#invoice-month-field')).toBeVisible();
-    const month = await page.locator('#invoice-draft-month').boundingBox();
-    const customer = await page.locator('#invoice-draft-customer').boundingBox();
-    expect(Math.abs(month.y - customer.y)).toBeLessThan(2);
+    const monthField = page.locator('#invoice-draft-month');
+    const customerField = page.getByLabel('Fakturera kund', {exact: true});
+    for (const width of [320, 412]) {
+        await page.setViewportSize({width, height: 900});
+        const month = await monthField.boundingBox();
+        const customer = await customerField.boundingBox();
+        expect(customer.y).toBeGreaterThan(month.y + month.height);
+        expect(customer.x).toBeCloseTo(month.x);
+        expect(customer.width).toBeCloseTo(month.width);
+    }
+    await page.setViewportSize({width: 1280, height: 900});
+    const month = await monthField.boundingBox();
+    const customer = await customerField.boundingBox();
+    expect(customer.y).toBeCloseTo(month.y);
+    expect(customer.x).toBeGreaterThan(month.x + month.width);
     await expect(page.locator('#invoice-draft-result [data-amount-line]')).toHaveCount(0);
 });
 

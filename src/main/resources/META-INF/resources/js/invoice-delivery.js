@@ -21,31 +21,38 @@ export function configureInvoiceDelivery({request}) {
     let revision = 0;
 
     function open({number, recipient = '', pdf = null, lastDelivery = null}) {
+        if (working) return;
         active = {number, pdf, requestId: crypto.randomUUID(), lastState: lastDelivery?.state, attemptContent: null};
         const opened = active;
         $('invoice-delivery-title').textContent = `Faktura ${number} är utfärdad`;
-        $('invoice-delivery-download').checked = true;
-        $('invoice-delivery-email').checked = false;
-        $('invoice-delivery-email').disabled = true;
+        for (const action of ['download', 'email']) {
+            $(`invoice-${action}-panel`).hidden = true;
+            $(`invoice-delivery-${action}-choice`).setAttribute('aria-expanded', 'false');
+        }
+        $('invoice-delivery-options').disabled = true;
         $('invoice-delivery-recipient').value = recipient;
-        $('invoice-delivery-recipient').disabled = true;
-        $('invoice-delivery-recipient').required = false;
+        $('invoice-delivery-recipient').disabled = false;
+        $('invoice-delivery-recipient').required = true;
         for (const id of ['invoice-delivery-cc', 'invoice-delivery-bcc', 'invoice-delivery-message']) {
             $(id).value = '';
-            $(id).disabled = true;
+            $(id).disabled = false;
         }
         $('invoice-delivery-error').textContent = '';
         $('invoice-download-status').textContent = '';
         $('invoice-email-status').textContent = 'Hämtar standardmottagare …';
-        dialog.showModal();
+        const container = $('invoice-panel-history').hidden ? $('invoice-panel-new') : $('invoice-panel-history');
+        container.append(dialog);
+        dialog.hidden = false;
+        $('invoice-delivery-title').focus();
         void request(`/api/invoicing/invoices/${number}/delivery-defaults`).then(defaults => {
-            if (active !== opened || !dialog.open) return;
+            if (active !== opened || dialog.hidden) return;
+            active.defaultsLoaded = true;
             $('invoice-delivery-cc').value = (defaults.cc || []).join(', ');
             $('invoice-delivery-bcc').value = (defaults.bcc || []).join(', ');
-            $('invoice-delivery-email').disabled = lastDelivery?.state === 'SENDING';
+            $('invoice-delivery-options').disabled = working || lastDelivery?.state === 'SENDING';
             $('invoice-email-status').textContent = lastDelivery ? deliveryMessage(lastDelivery) : '';
         }).catch(() => {
-            if (active === opened && dialog.open) $('invoice-email-status').textContent = 'Standardmottagarna kunde inte hämtas. Stäng dialogen och försök igen för att skicka mejl. Du kan fortfarande ladda ner PDF:en.';
+            if (active === opened && !dialog.hidden) $('invoice-email-status').textContent = 'Standardmottagarna kunde inte hämtas. Stäng leveransalternativen och försök igen för att skicka mejl. Du kan fortfarande ladda ner PDF:en.';
         });
     }
 
@@ -75,93 +82,83 @@ export function configureInvoiceDelivery({request}) {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
 
-    $('invoice-delivery-email').addEventListener('change', event => {
-        $('invoice-delivery-recipient').disabled = !event.target.checked;
-        $('invoice-delivery-recipient').required = event.target.checked;
-        for (const id of ['invoice-delivery-cc', 'invoice-delivery-bcc', 'invoice-delivery-message']) $(id).disabled = !event.target.checked;
-        if (event.target.checked) $('invoice-delivery-recipient').focus();
+    for (const action of ['download', 'email']) {
+        $(`invoice-delivery-${action}-choice`).addEventListener('click', () => {
+            const panel = $(`invoice-${action}-panel`);
+            panel.hidden = !panel.hidden;
+            $(`invoice-delivery-${action}-choice`).setAttribute('aria-expanded', String(!panel.hidden));
+        });
+    }
+    $('invoice-delivery-close').addEventListener('click', () => {
+        if (working) return;
+        dialog.hidden = true;
+        active = null;
     });
-    $('invoice-delivery-close').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('cancel', event => {
-        if (working) event.preventDefault();
+    function setWorking(value) {
+        working = value;
+        $('invoice-delivery-close').disabled = value;
+        $('invoice-delivery-download').disabled = value;
+        $('invoice-delivery-options').disabled = value || !active?.defaultsLoaded || active?.lastState === 'SENDING';
+    }
+    $('invoice-delivery-download').addEventListener('click', async () => {
+        if (working || !active) return;
+        if (!navigator.onLine && !active.pdf) {
+            $('invoice-download-status').textContent = 'Anslut till nätet för att hämta fakturan.';
+            return;
+        }
+        setWorking(true);
+        try {
+            await download();
+            $('invoice-download-status').textContent = 'PDF-filen har skickats till webbläsarens nedladdningar.';
+        } catch (error) {
+            $('invoice-download-status').textContent = error.message;
+        } finally {
+            setWorking(false);
+        }
     });
     $('invoice-delivery-form').addEventListener('submit', async event => {
         event.preventDefault();
-        if (working || !active) return;
-        const getPdf = $('invoice-delivery-download').checked;
-        const sendEmail = $('invoice-delivery-email').checked;
+        if (working || !active?.defaultsLoaded || active.lastState === 'SENDING') return;
         $('invoice-delivery-error').textContent = '';
-        if (!getPdf && !sendEmail) {
-            $('invoice-delivery-error').textContent = 'Välj minst ett alternativ eller stäng dialogen.';
+        if (!navigator.onLine) {
+            $('invoice-delivery-error').textContent = 'Anslut till nätet för att skicka fakturan.';
             return;
         }
-        if (!navigator.onLine && (sendEmail || !active.pdf)) {
-            $('invoice-delivery-error').textContent = 'Anslut till nätet för att hämta eller skicka fakturan.';
-            return;
-        }
-        working = true;
-        $('invoice-delivery-submit').disabled = true;
-        $('invoice-delivery-close').disabled = true;
-        $('invoice-delivery-options').disabled = true;
+        setWorking(true);
         try {
-            if (getPdf) {
-                try {
-                    await download();
-                    $('invoice-download-status').textContent = 'PDF-filen har skickats till webbläsarens nedladdningar.';
-                    $('invoice-delivery-download').checked = false;
-                } catch (error) {
-                    $('invoice-download-status').textContent = error.message;
-                }
+            const recipient = $('invoice-delivery-recipient').value.trim();
+            const addresses = id => $(id).value.split(',').map(value => value.trim()).filter(Boolean);
+            const cc = addresses('invoice-delivery-cc');
+            const bcc = addresses('invoice-delivery-bcc');
+            const message = $('invoice-delivery-message').value.trim();
+            const content = JSON.stringify({recipient, cc, bcc, message});
+            if (active.lastState && active.lastState !== 'SENDING') {
+                const message = active.lastState === 'SENT' ? 'Fakturan har redan lämnats till e-postservern. Vill du skicka ett nytt mejl?'
+                    : 'Ett tidigare utskick saknar bekräftelse och kan ha kommit fram. Vill du göra ett nytt utskicksförsök?';
+                if (!window.confirm(message)) return;
+                active.requestId = crypto.randomUUID();
+                active.lastState = null;
+            } else if (active.attemptContent && active.attemptContent !== content) {
+                if (!window.confirm('Mottagarna eller meddelandet har ändrats och ett tidigare utskick kan ha kommit fram. Vill du göra ett nytt utskick?')) return;
+                active.requestId = crypto.randomUUID();
             }
-            if (sendEmail) {
-                const recipient = $('invoice-delivery-recipient').value.trim();
-                const addresses = id => $(id).value.split(',').map(value => value.trim()).filter(Boolean);
-                const cc = addresses('invoice-delivery-cc');
-                const bcc = addresses('invoice-delivery-bcc');
-                const message = $('invoice-delivery-message').value.trim();
-                const content = JSON.stringify({recipient, cc, bcc, message});
-                if (active.lastState && active.lastState !== 'SENDING') {
-                    const message = active.lastState === 'SENT' ? 'Fakturan har redan lämnats till e-postservern. Vill du skicka ett nytt mejl?'
-                        : 'Ett tidigare utskick saknar bekräftelse och kan ha kommit fram. Vill du göra ett nytt utskicksförsök?';
-                    if (!window.confirm(message)) return;
-                    active.requestId = crypto.randomUUID();
-                    active.lastState = null;
-                } else if (active.attemptContent && active.attemptContent !== content) {
-                    if (!window.confirm('Mottagarna eller meddelandet har ändrats och ett tidigare utskick kan ha kommit fram. Vill du göra ett nytt utskick?')) return;
-                    active.requestId = crypto.randomUUID();
-                }
-                active.attemptContent = content;
-                $('invoice-email-status').textContent = 'Lägger mejlet i utkön …';
-                try {
-                    const result = await request(`/api/invoicing/invoices/${active.number}/email`, 'POST', {
-                        recipient,
-                        cc,
-                        bcc,
-                        message,
-                        requestId: active.requestId
-                    }, 60000);
-                    active.lastState = result.state;
-                    $('invoice-email-status').textContent = deliveryMessage(result);
-                    if (result.state === 'SENT' || result.state === 'SENDING') {
-                        $('invoice-delivery-email').checked = false;
-                        $('invoice-delivery-email').disabled = result.state === 'SENDING';
-                        $('invoice-delivery-recipient').disabled = true;
-                        $('invoice-delivery-recipient').required = false;
-                        $('invoice-delivery-cc').disabled = true;
-                        $('invoice-delivery-bcc').disabled = true;
-                        $('invoice-delivery-message').disabled = true;
-                    }
-                    await refresh();
-                } catch (error) {
-                    // Retain the request ID: retrying after a lost response must not send twice.
-                    $('invoice-email-status').textContent = `${error.message} Samma utskicksförsök används om du försöker igen.`;
-                }
-            }
+            active.attemptContent = content;
+            $('invoice-email-status').textContent = 'Lägger mejlet i utkön …';
+            const result = await request(`/api/invoicing/invoices/${active.number}/email`, 'POST', {
+                recipient,
+                cc,
+                bcc,
+                message,
+                requestId: active.requestId
+            }, 60000);
+            active.lastState = result.state;
+            $('invoice-email-status').textContent = deliveryMessage(result);
+            await refresh();
+        } catch (error) {
+            // Retain the request ID: retrying after a lost response must not send twice.
+            $('invoice-email-status').textContent = `${error.message} Samma utskicksförsök används om du försöker igen.`;
         } finally {
-            working = false;
-            $('invoice-delivery-submit').disabled = false;
-            $('invoice-delivery-close').disabled = false;
-            $('invoice-delivery-options').disabled = false;
+            setWorking(false);
         }
     });
 

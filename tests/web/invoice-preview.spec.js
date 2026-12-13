@@ -228,17 +228,16 @@ async function issueInvoice(page) {
     await expect(page.locator('#invoice-issue-button')).toBeEnabled();
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#invoice-issue-button').click();
-    await expect(page.getByRole('dialog', {name: 'Faktura 1061 är utfärdad', exact: true})).toBeVisible();
+    await expect(page.getByRole('region', {name: 'Faktura 1061 är utfärdad', exact: true})).toBeVisible();
 }
 
 test('copy recipients can be removed for an individual email', async ({page, context}) => {
     const state = await setup(page, context);
     await issueInvoice(page);
-    await page.getByLabel('Ladda ner fakturan som PDF', {exact: true}).uncheck();
-    await page.getByLabel('Skicka fakturan via e-post', {exact: true}).check();
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
     await page.getByLabel('CC – kopia', {exact: true}).fill('');
     await page.getByLabel('BCC – dold kopia', {exact: true}).fill('');
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Skicka fakturan', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('Mejlet har lämnats');
     expect(state.deliveryRequests[0]).toMatchObject({cc: [], bcc: []});
 });
@@ -247,32 +246,34 @@ test('queued invoice mail is not marked sent or offered for another send', async
     const state = await setup(page, context);
     await issueInvoice(page);
     state.queuedEmail = true;
-    await page.getByLabel('Ladda ner fakturan som PDF', {exact: true}).uncheck();
-    await page.getByLabel('Skicka fakturan via e-post', {exact: true}).check();
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
+    await page.getByRole('button', {name: 'Skicka fakturan', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('ligger i utkön');
-    await expect(page.getByLabel('Skicka fakturan via e-post', {exact: true})).toBeDisabled();
+    await expect(page.locator('#invoice-delivery-submit')).toBeDisabled();
     expect(state.mailSends).toBe(0);
     expect(state.invoices[0].status.sent).toBe(false);
-    await page.getByRole('button', {name: 'Stäng', exact: true}).click();
+    await page.getByRole('button', {name: 'Stäng leveransalternativ', exact: true}).click();
     await page.getByRole('tab', {name: 'Fakturor', exact: true}).click();
     await page.getByRole('button', {name: 'Leverera faktura 1061', exact: true}).click();
-    await expect(page.getByLabel('Skicka fakturan via e-post', {exact: true})).toBeDisabled();
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
+    await expect(page.locator('#invoice-delivery-submit')).toBeDisabled();
 });
 
 test('failed default lookup blocks email but still allows PDF download', async ({page, context}) => {
     const state = await setup(page, context);
     await context.route('**/delivery-defaults', route => route.fulfill({status: 503}));
     await issueInvoice(page);
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('Standardmottagarna kunde inte hämtas');
-    await expect(page.getByLabel('Skicka fakturan via e-post', {exact: true})).toBeDisabled();
+    await expect(page.locator('#invoice-delivery-submit')).toBeDisabled();
+    await page.getByRole('button', {name: 'Ladda ner faktura', exact: true}).click();
     const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Ladda ner PDF', exact: true}).click();
     expect((await downloaded).suggestedFilename()).toBe('Faktura-1061.pdf');
     expect(state.mailSends).toBe(0);
 });
 
-test('issuing opens optional delivery and supports email and download together without issuing again', async ({
+test('issuing opens inline delivery panels and supports separate email and download without issuing again', async ({
                                                                                                                   page,
                                                                                                                   context
                                                                                                               }, testInfo) => {
@@ -284,26 +285,40 @@ test('issuing opens optional delivery and supports email and download together w
     await issueInvoice(page);
     expect(downloads).toBe(0);
     expect(state.mailSends).toBe(0);
-    await expect(page.getByLabel('Ladda ner fakturan som PDF', {exact: true})).toBeChecked();
-    await expect(page.getByLabel('Skicka fakturan via e-post', {exact: true})).not.toBeChecked();
+    await expect(page.locator('#invoice-download-panel')).toBeHidden();
+    await expect(page.locator('#invoice-email-panel')).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('tab', {name: 'Ny faktura', exact: true})).toBeEnabled();
+    await page.getByRole('tab', {name: 'Kunder', exact: true}).click();
+    await expect(page.locator('#invoice-delivery-dialog')).toBeHidden();
+    await page.getByRole('tab', {name: 'Ny faktura', exact: true}).click();
+    await expect(page.locator('#invoice-delivery-dialog')).toBeVisible();
     await expect(page.getByLabel('Till e-postadress', {exact: true})).toHaveValue('customer@example.test');
-    await page.getByLabel('Skicka fakturan via e-post', {exact: true}).check();
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
     await expect(page.getByLabel('CC – kopia', {exact: true})).toHaveValue('contact@example.test');
     await expect(page.getByLabel('BCC – dold kopia', {exact: true})).toHaveValue('company@example.test');
     await page.getByLabel('CC – kopia', {exact: true}).fill('contact@example.test, colleague@example.test');
     await page.getByLabel('Till e-postadress', {exact: true}).fill('edited@example.test');
     await page.locator('#invoice-delivery-message').fill('Nu fakturerar jag via Tidrapporten.\nMvh Stefan');
+    for (const width of [320, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.locator('#invoice-delivery-dialog').screenshot({path: testInfo.outputPath(`invoice-delivery-${width}.png`)});
+    }
     await page.screenshot({path: testInfo.outputPath('invoice-delivery.png')});
+    await page.getByRole('button', {name: 'Ladda ner faktura', exact: true}).click();
     const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Ladda ner PDF', exact: true}).click();
     expect((await downloaded).suggestedFilename()).toBe('Faktura-1061.pdf');
+    expect(state.mailSends).toBe(0);
+    await page.getByRole('button', {name: 'Skicka fakturan', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('e-postservern för edited@example.test');
     expect(state.mailSends).toBe(1);
     expect(state.deliveryRequests[0].cc).toEqual(['contact@example.test', 'colleague@example.test']);
     expect(state.deliveryRequests[0].bcc).toEqual(['company@example.test']);
     expect(state.deliveryRequests[0].message).toBe('Nu fakturerar jag via Tidrapporten.\nMvh Stefan');
     expect(state.issued).toBe(1);
-    await page.getByRole('button', {name: 'Stäng', exact: true}).click();
+    await page.getByRole('button', {name: 'Stäng leveransalternativ', exact: true}).click();
     await page.getByRole('button', {name: 'Visa tidsunderlag', exact: true}).click();
     await expect(page.locator('#invoice-source-panel')).toBeVisible();
     await page.getByRole('tab', {name: 'Fakturor', exact: true}).click();
@@ -316,7 +331,7 @@ test('history groups invoices and totals and payment and sent checkboxes persist
                                                                                                      }, testInfo) => {
     const state = await setup(page, context);
     await issueInvoice(page);
-    await page.getByRole('button', {name: 'Stäng', exact: true}).click();
+    await page.getByRole('button', {name: 'Stäng leveransalternativ', exact: true}).click();
     await page.getByRole('tab', {name: 'Fakturor', exact: true}).click();
     await expect(page.getByRole('heading', {name: 'Obetalda', exact: true})).toBeVisible();
     state.invoices[0].dueDate = '2000-01-01';
@@ -347,8 +362,9 @@ test('history groups invoices and totals and payment and sent checkboxes persist
         await page.screenshot({path: testInfo.outputPath(`invoice-history-${width}.png`), fullPage: true});
     }
     await page.getByRole('button', {name: 'Leverera faktura 1061', exact: true}).click();
+    await page.getByRole('button', {name: 'Ladda ner faktura', exact: true}).click();
     const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Ladda ner PDF', exact: true}).click();
     expect((await downloaded).suggestedFilename()).toBe('Faktura-1061.pdf');
     expect(state.mailSends).toBe(0);
     expect(state.issued).toBe(1);
@@ -357,12 +373,11 @@ test('history groups invoices and totals and payment and sent checkboxes persist
 test('retry after a lost email response reuses its request id without a second mail', async ({page, context}) => {
     const state = await setup(page, context);
     await issueInvoice(page);
-    await page.getByLabel('Ladda ner fakturan som PDF', {exact: true}).uncheck();
-    await page.getByLabel('Skicka fakturan via e-post', {exact: true}).check();
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
     state.loseEmailResponse = true;
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Skicka fakturan', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('Samma utskicksförsök');
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
+    await page.getByRole('button', {name: 'Skicka fakturan', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('Mejlet har lämnats');
     expect(state.deliveryRequests).toHaveLength(2);
     expect(state.deliveryRequests[0].requestId).toBe(state.deliveryRequests[1].requestId);
@@ -374,11 +389,13 @@ test('email failure leaves an issued invoice and still allows its PDF download',
     const state = await setup(page, context);
     await issueInvoice(page);
     state.failEmail = true;
-    await page.getByLabel('Skicka fakturan via e-post', {exact: true}).check();
-    const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', {name: 'Genomför valen', exact: true}).click();
-    await downloaded;
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
+    await page.getByRole('button', {name: 'Skicka fakturan', exact: true}).click();
     await expect(page.locator('#invoice-email-status')).toContainText('kunde inte skickas');
+    await page.getByRole('button', {name: 'Ladda ner faktura', exact: true}).click();
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Ladda ner PDF', exact: true}).click();
+    await downloaded;
     expect(state.issued).toBe(1);
     expect(state.mailSends).toBe(0);
     expect(state.invoices[0].status.sent).toBe(false);
@@ -398,7 +415,11 @@ test('preview sends the edited rows and opens a PDF under the application securi
         }]
     });
     await expect(page.locator('#invoice-pdf-preview')).toBeVisible();
-    await expect(page.locator('#invoice-pdf-frame')).toHaveAttribute('src', /^blob:/);
+    if (await page.evaluate(() => navigator.pdfViewerEnabled === false)) {
+        await expect(page.locator('#invoice-pdf-frame')).toBeHidden();
+    } else {
+        await expect(page.locator('#invoice-pdf-frame')).toHaveAttribute('src', /^blob:/);
+    }
     await expect(page.locator('#invoice-pdf-open')).toHaveAttribute('href', /^blob:/);
     await expect(page.locator('#invoice-issue-button')).toBeEnabled();
     await page.waitForFunction(() => [...document.querySelectorAll('iframe')].every(frame => frame.contentWindow !== null));
@@ -581,6 +602,7 @@ test('amount invoices use description and money without hours and retain preview
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#invoice-issue-button').click();
     await expect(page.locator('#invoice-delivery-dialog')).toBeVisible();
+    await page.getByRole('button', {name: 'Skicka fakturan via e-post', exact: true}).click();
     await expect(page.getByLabel('Till e-postadress', {exact: true})).toHaveValue('customer@example.test');
     expect(state.issued).toBe(1);
 });
@@ -616,4 +638,48 @@ test('selecting a customer after amount invoice type opens the amount form autom
     await expect(page.locator('[data-amount-line]')).toHaveCount(0);
     await page.locator('#invoice-draft-customer').selectOption(customerId);
     await expect(page.locator('[data-amount-line] [name="description"]')).toHaveValue('');
+});
+
+
+for (const kind of ['TIME', 'AMOUNT']) {
+    test(`${kind} preview replaces the PDF frame only after its container is visible`, async ({page, context}) => {
+        await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', {value: true}));
+        await setup(page, context);
+        if (kind === 'AMOUNT') {
+            await page.getByRole('radio', {name: 'Beloppsfaktura utan timmar', exact: true}).check();
+            await page.locator('[data-amount-line] [name="description"]').fill('Extra kostnad');
+            await page.locator('[data-amount-line] [name="amount"]').fill('100');
+        }
+        await page.evaluate(() => {
+            window.pdfFrameLoads = [];
+            const setter = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+            Object.defineProperty(HTMLIFrameElement.prototype, 'src', {...setter, set(value) {
+                if (this.id === 'invoice-pdf-frame' && value.startsWith('blob:')) {
+                    window.pdfFrameLoads.push({visible: this.getBoundingClientRect().height > 0, connected: this.isConnected});
+                }
+                setter.set.call(this, value);
+            }});
+        });
+        const preview = page.getByRole('button', {name: 'Förhandsgranska PDF', exact: true});
+        await preview.click();
+        await expect(page.locator('#invoice-issue-button')).toBeEnabled();
+        const firstFrame = await page.locator('#invoice-pdf-frame').elementHandle();
+        await preview.click();
+        await expect.poll(() => page.evaluate(() => window.pdfFrameLoads.length)).toBe(2);
+        expect(await firstFrame.evaluate(frame => frame.isConnected)).toBe(false);
+        expect(await page.evaluate(() => window.pdfFrameLoads)).toEqual([
+            {visible: true, connected: true}, {visible: true, connected: true}
+        ]);
+        expect(await page.evaluate(() => window.previewPolicyViolations)).toEqual([]);
+    });
+}
+
+test('browsers without an embedded PDF viewer show a usable PDF link instead of an empty frame', async ({page, context}) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', {value: false}));
+    await setup(page, context);
+    await page.getByRole('button', {name: 'Förhandsgranska PDF', exact: true}).click();
+    await expect(page.locator('#invoice-pdf-open')).toHaveAttribute('href', /^blob:/);
+    await expect(page.locator('#invoice-pdf-frame')).toBeHidden();
+    await expect(page.locator('#invoice-pdf-preview')).toContainText('öppna PDF:en i en ny flik');
+    await expect(page.locator('#invoice-issue-button')).toBeEnabled();
 });

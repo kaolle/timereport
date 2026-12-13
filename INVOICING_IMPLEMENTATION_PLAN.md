@@ -54,7 +54,7 @@ En fullständig svensk faktura behöver bland annat datum, unikt löpnummer, sä
   utkast sparas ännu inte mellan sessioner.
 - Lagra utfärdade PDF-filer i PostgreSQL tillsammans med fakturaögonblicksbilden. Cloud Storage kan införas senare vid
   behov.
-- Visa en leveransdialog efter utfärdande med separata val för nedladdning och e-post. Tillåt även leverans från
+- Visa en leveranspanel på sidan efter utfärdande med separata expanderbara delar för nedladdning och e-post. Tillåt även leverans från
   historiklistan.
 - Spara idempotenta utskicksförsök separat från fakturan. Skickad markeras efter SMTP-acceptans och kan också markeras
   manuellt.

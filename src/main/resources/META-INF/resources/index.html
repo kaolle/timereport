@@ -416,41 +416,49 @@
         <footer><span>Tidrapporten</span></footer>
     </main>
     <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Ta bort registreringen?</h2><p>Den tas bort från dagens översikt på den här enheten.</p><div class="dialog-actions"><button type="button" id="cancel-delete" class="secondary-button">Behåll</button><button type="button" id="confirm-delete" class="danger-button">Ta bort</button></div></dialog>
-    <dialog id="invoice-delivery-dialog" aria-labelledby="invoice-delivery-title">
-        <h2 id="invoice-delivery-title">Fakturan är utfärdad</h2>
-        <p>Välj ett eller båda alternativen. Du kan även leverera fakturan senare under Fakturor.</p>
-        <form id="invoice-delivery-form">
-            <fieldset id="invoice-delivery-options" class="invoice-delivery-options">
-                <legend class="sr-only">Leveransalternativ</legend>
-                <label class="billing-checkbox"><input id="invoice-delivery-download" type="checkbox" checked><span>Ladda ner fakturan som PDF</span></label>
-                <label class="billing-checkbox"><input id="invoice-delivery-email" type="checkbox"><span>Skicka fakturan via e-post</span></label>
-                <div class="field"><label for="invoice-delivery-recipient">Till e-postadress</label><input
-                        id="invoice-delivery-recipient" type="email" maxlength="254" disabled autocomplete="email">
-                </div>
-                <div class="field"><label for="invoice-delivery-cc">CC – kopia</label><input id="invoice-delivery-cc"
-                                                                                             type="email" multiple
-                                                                                             maxlength="2550" disabled>
-                    <p class="field-help">Kundens kontaktperson föreslås. Separera flera adresser med komma.</p></div>
-                <div class="field"><label for="invoice-delivery-bcc">BCC – dold kopia</label><input
-                        id="invoice-delivery-bcc" type="email" multiple maxlength="2550" disabled>
-                    <p class="field-help">Ditt företags e-post föreslås. Adresserna syns inte för övriga mottagare.</p>
-                </div>
-                <div class="field"><label for="invoice-delivery-message">Meddelande <span>valfritt</span></label>
-                    <textarea id="invoice-delivery-message" rows="4" maxlength="2000" disabled
-                              placeholder="Till exempel en hälsning eller information till kunden"></textarea>
-                    <p class="field-help">Läggs till i fakturamejlet. Högst 2000 tecken.</p>
-                </div>
-                <p class="field-help">Ändringar gäller bara detta utskick.</p>
-            </fieldset>
+    <section id="invoice-delivery-dialog" class="invoice-delivery-panel" role="region" aria-labelledby="invoice-delivery-title" hidden>
+        <h3 id="invoice-delivery-title" tabindex="-1">Fakturan är utfärdad</h3>
+        <p>Välj hur du vill leverera fakturan. Du kan både ladda ner och skicka den, var för sig.</p>
+        <div class="invoice-draft-controls">
+            <button id="invoice-delivery-download-choice" type="button" class="secondary-button" aria-expanded="false" aria-controls="invoice-download-panel">Ladda ner faktura</button>
+            <button id="invoice-delivery-email-choice" type="button" class="secondary-button" aria-expanded="false" aria-controls="invoice-email-panel">Skicka fakturan via e-post</button>
+        </div>
+        <section id="invoice-download-panel" class="invoice-delivery-part" aria-labelledby="invoice-download-title" hidden>
+            <h4 id="invoice-download-title">Ladda ner faktura</h4>
+            <p>Spara fakturan som PDF på din enhet.</p>
+            <button id="invoice-delivery-download" type="button" class="primary-button">Ladda ner PDF</button>
             <p id="invoice-download-status" role="status"></p>
-            <p id="invoice-email-status" role="status"></p>
-            <p id="invoice-delivery-error" class="field-help" role="alert"></p>
-            <div class="dialog-actions">
-                <button id="invoice-delivery-submit" type="submit" class="primary-button">Genomför valen</button>
-                <button id="invoice-delivery-close" type="button" class="secondary-button">Stäng</button>
-            </div>
-        </form>
-    </dialog>
+        </section>
+        <section id="invoice-email-panel" class="invoice-delivery-part" aria-labelledby="invoice-email-title" hidden>
+            <h4 id="invoice-email-title">Skicka fakturan via e-post</h4>
+            <form id="invoice-delivery-form">
+                <fieldset id="invoice-delivery-options" class="invoice-delivery-options" disabled>
+                    <legend class="sr-only">Mottagare och meddelande</legend>
+                    <div class="field"><label for="invoice-delivery-recipient">Till e-postadress</label><input
+                            id="invoice-delivery-recipient" type="email" maxlength="254" disabled autocomplete="email">
+                    </div>
+                    <div class="field"><label for="invoice-delivery-cc">CC – kopia</label><input id="invoice-delivery-cc"
+                                                                                                 type="email" multiple
+                                                                                                 maxlength="2550" disabled>
+                        <p class="field-help">Kundens kontaktperson föreslås. Separera flera adresser med komma.</p></div>
+                    <div class="field"><label for="invoice-delivery-bcc">BCC – dold kopia</label><input
+                            id="invoice-delivery-bcc" type="email" multiple maxlength="2550" disabled>
+                        <p class="field-help">Ditt företags e-post föreslås. Adresserna syns inte för övriga mottagare.</p>
+                    </div>
+                    <div class="field"><label for="invoice-delivery-message">Meddelande <span>valfritt</span></label>
+                        <textarea id="invoice-delivery-message" rows="4" maxlength="2000" disabled
+                                  placeholder="Till exempel en hälsning eller information till kunden"></textarea>
+                        <p class="field-help">Läggs till i fakturamejlet. Högst 2000 tecken.</p>
+                    </div>
+                    <p class="field-help">Ändringar gäller bara detta utskick.</p>
+                    <button id="invoice-delivery-submit" type="submit" class="primary-button">Skicka fakturan</button>
+                </fieldset>
+                <p id="invoice-email-status" role="status"></p>
+                <p id="invoice-delivery-error" class="field-help" role="alert"></p>
+            </form>
+        </section>
+        <button id="invoice-delivery-close" type="button" class="secondary-button">Stäng leveransalternativ</button>
+    </section>
     <noscript><p class="error-box">JavaScript behöver vara aktiverat för att registrera och spara tid offline.</p></noscript>
 </body>
 </html>

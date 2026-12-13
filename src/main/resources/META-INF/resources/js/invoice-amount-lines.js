@@ -1,6 +1,7 @@
 // Editor for amount-only invoice rows. Server-side domain rules calculate the final invoice.
 export function renderAmountLines(container, {vatPercent, onChange}) {
     const list = document.createElement('div');
+    list.className = 'invoice-amount-list';
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'secondary-button';
@@ -40,10 +41,11 @@ export function renderAmountLines(container, {vatPercent, onChange}) {
         }
         const remove = document.createElement('button');
         remove.type = 'button';
-        remove.className = 'text-button';
+        remove.className = 'text-button invoice-amount-remove';
         remove.textContent = 'Ta bort raden';
         remove.addEventListener('click', () => { card.remove(); add.disabled = false; onChange(); });
-        card.append(fields, remove);
+        fields.append(remove);
+        card.append(fields);
         list.append(card);
         add.disabled = list.children.length >= 100;
     }

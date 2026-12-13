@@ -99,9 +99,9 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         result.replaceChildren(feedback);
         const invoiceLines = draft.manual ? [{}] : monthlyInvoiceLines(draft);
         const summary = node('div', 'invoice-draft-summary');
-        summary.append(node('p', 'eyebrow', `UTKAST · ${draft.customerName} · ${draft.month}`),
+        summary.append(
             node('strong', '', draft.manual ? 'Beloppsfaktura utan tidsregistreringar' : `${formatMinutes(draft.workedMinutes)} synkroniserad tid i underlaget`),
-            node('p', '', draft.manual ? 'Ange beskrivning och belopp exklusive moms. Slutbelopp och moms visas i PDF-förhandsvisningen.' : 'Fakturans slutliga timmar och belopp räknas om efter dina ändringar och visas i PDF-förhandsvisningen.'),
+            node('p', 'field-help', draft.manual ? 'Ange beskrivning och belopp exklusive moms. Slutbelopp och moms visas i PDF-förhandsvisningen.' : 'Fakturans slutliga timmar och belopp räknas om efter dina ändringar och visas i PDF-förhandsvisningen.'),
             node('p', 'field-help', draft.manual ? 'Ingen kundkod eller registrerad tid krävs. Beloppsfakturan påverkar inte tidsregistreringarna.' : 'Visa tidsunderlag öppnar veckosammanställningen före fakturaändringar.'));
         result.append(summary);
         const editor = node('section', 'invoice-adjustment-section');
@@ -183,7 +183,8 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
         const frame = document.createElement('iframe');
         frame.id = 'invoice-pdf-frame';
         frame.title = 'Förhandsvisning av fakturautkast';
-        preview.append(open, frame);
+        const help = node('p', 'field-help', 'Om förhandsvisningen inte visas här, öppna PDF:en i en ny flik för att granska fakturan.');
+        preview.append(open, help, frame);
         result.append(preview);
         for (const input of editorList.querySelectorAll('input')) input.addEventListener('input', invalidatePreview);
         if (draft.manual) return;
@@ -298,9 +299,16 @@ export function configureInvoiceDraft({request, getCustomers, getProfile, showCo
             }
             if (previewUrl) URL.revokeObjectURL(previewUrl);
             previewUrl = URL.createObjectURL(await response.blob());
-            $('invoice-pdf-frame').src = previewUrl;
             $('invoice-pdf-open').href = previewUrl;
             $('invoice-pdf-preview').hidden = false;
+            // Start the native PDF viewer in a visible, fresh frame. Reusing a hidden
+            // PDF frame can leave the browser's viewer blank on subsequent previews.
+            const previousFrame = $('invoice-pdf-frame');
+            const frame = previousFrame.cloneNode(false);
+            frame.removeAttribute('src');
+            frame.hidden = navigator.pdfViewerEnabled === false;
+            previousFrame.replaceWith(frame);
+            if (!frame.hidden) frame.src = previewUrl;
             if (JSON.stringify(invoicePayload(draft)) !== JSON.stringify(payload)
                 || JSON.stringify(getProfile().profile) !== profileSignature) {
                 invalidatePreview();

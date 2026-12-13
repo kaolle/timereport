@@ -605,32 +605,9 @@ dialog p { font-size: 14px; color: var(--muted); }
     margin-bottom: 0;
 }
 
-.invoice-delivery-options .billing-checkbox {
-    width: 100%;
-    align-items: flex-start;
-}
-
-.invoice-delivery-options .billing-checkbox input {
-    flex: 0 0 20px;
-    width: 20px;
-    height: 20px;
-    min-height: 20px;
-    margin: 0;
-}
-
-.invoice-delivery-options .billing-checkbox span {
-    flex: 1;
-}
-
-#invoice-delivery-dialog {
-    max-width: 520px;
-    max-height: calc(100dvh - 40px);
-    overflow-y: auto;
-}
-
-#invoice-delivery-dialog .dialog-actions {
-    flex-wrap: wrap;
-}
+#invoice-delivery-dialog { margin-top: 24px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
+.invoice-delivery-part { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.invoice-delivery-part h4 { margin-top: 0; }
 
 .sr-only {
     position: absolute;
@@ -986,10 +963,20 @@ dialog p { font-size: 14px; color: var(--muted); }
 .subscription-actions { margin-top: 18px; }
 @media (max-width: 560px) { .subscription-offers { grid-template-columns: 1fr; } }
 
-.invoice-amount-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, .7fr); align-items: end; }
+.invoice-amount-list { display: grid; gap: 8px; }
+.invoice-amount-list .invoice-adjustment-card { padding: 10px 12px; }
+.invoice-amount-fields {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, .7fr) auto;
+    align-items: end;
+    gap: 8px;
+}
+.invoice-amount-fields .field { margin-bottom: 0; }
+.invoice-amount-fields .field label { margin-bottom: 5px; }
+.invoicing-view .invoice-amount-remove { width: auto; justify-self: end; }
 @media (max-width: 760px) {
     .invoice-amount-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .invoice-amount-fields .field:first-child { grid-column: 1 / -1; }
+    .invoice-amount-remove { grid-column: 1 / -1; }
 }
 
 .invoice-kind legend { margin-bottom: 8px; font-weight: 600; }

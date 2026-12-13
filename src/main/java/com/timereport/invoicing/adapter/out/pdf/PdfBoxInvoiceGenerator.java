@@ -1,6 +1,7 @@
 package com.timereport.invoicing.adapter.out.pdf;
 
 import com.timereport.invoicing.application.port.out.InvoicePdfGenerator;
+import com.timereport.invoicing.domain.InvoiceKind;
 import com.timereport.invoicing.domain.IssuedInvoice;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -112,6 +113,7 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
     }
 
     private Page drawLines(PDDocument document, Page page, IssuedInvoice invoice, boolean draft) throws IOException {
+        boolean amountInvoice = invoice.kind() == InvoiceKind.AMOUNT;
         int index = 0;
         while (index < invoice.lines().size()) {
             float panelTop = page.y + 40;
@@ -120,26 +122,24 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
             // Measure the rows on this page before painting their shared background.
             while (end < invoice.lines().size()) {
                 var line = invoice.lines().get(end);
-                float height = rowHeight(line);
-                if (bottom - height < 112 && end > index) break;
-                bottom -= height + 10;
+                float height = rowHeight(wrap(lineLabel(line), REGULAR, 8, 220).size(), amountInvoice);
+                if (bottom - height < 102 && end > index) break;
+                bottom -= height;
                 end++;
             }
             roundedPanel(page.stream, LEFT - 4, bottom + 9, RIGHT - LEFT + 8, panelTop - bottom - 9);
-            tableHeader(page.stream, page.y + 22, invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.AMOUNT);
+            tableHeader(page.stream, page.y + 22, amountInvoice);
             for (; index < end; index++) {
                 var line = invoice.lines().get(index);
-                String label = (line.customerCode().isBlank() ? "" : line.customerCode() + " - ") + line.description();
-                var wrapped = wrap(label, REGULAR, 8, 220);
-                float rowBottom = page.y - rowHeight(line);
+                var wrapped = wrap(lineLabel(line), REGULAR, 8, 220);
                 for (int i = 0; i < wrapped.size(); i++)
                     text(page.stream, LEFT, page.y - i * 11, REGULAR, 8, wrapped.get(i));
-                if (invoice.kind() == com.timereport.invoicing.domain.InvoiceKind.TIME) {
+                if (!amountInvoice) {
                     text(page.stream, 300, page.y, REGULAR, 8, hours(line.workedMinutes()));
                     textRight(page.stream, 397, page.y, REGULAR, 8, amount(line.hourlyRate(), invoice));
                 }
                 textRight(page.stream, RIGHT, page.y, REGULAR, 8, amount(line.netAmount(), invoice));
-                page.y = rowBottom - 10;
+                page.y -= rowHeight(wrapped.size(), amountInvoice);
             }
             if (index < invoice.lines().size()) {
                 page.stream.close();
@@ -149,8 +149,13 @@ public class PdfBoxInvoiceGenerator implements InvoicePdfGenerator {
         return page;
     }
 
-    private float rowHeight(IssuedInvoice.Line line) throws IOException {
-        return Math.max(28, wrap((line.customerCode().isBlank() ? "" : line.customerCode() + " - ") + line.description(), REGULAR, 8, 220).size() * 11 + 10);
+    private String lineLabel(IssuedInvoice.Line line) {
+        return (line.customerCode().isBlank() ? "" : line.customerCode() + " - ") + line.description();
+    }
+
+    private float rowHeight(int lineCount, boolean amountInvoice) {
+        float textHeight = lineCount * 11;
+        return amountInvoice ? textHeight + 9 : Math.max(38, textHeight + 20);
     }
 
     private void drawTotals(Page page, IssuedInvoice invoice) throws IOException {

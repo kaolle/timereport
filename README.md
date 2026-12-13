@@ -299,20 +299,21 @@ action is labelled **Förhandsgranska PDF**.
 
 ## Invoice delivery and payment status
 
-After issuing, a delivery dialog offers independent **Ladda ner fakturan som PDF**
-and **Skicka fakturan via e-post** checkboxes. Download is selected by default;
-email must be selected explicitly. The recipient defaults to the customer's saved
-invoice email and can be changed for that submission. Closing leaves the invoice
-issued and available under **Fakturering → Fakturor**.
+After issuing, delivery options appear inline on the invoice page. **Ladda ner faktura**
+opens a PDF download panel; **Skicka fakturan via e-post** opens a separate form with
+recipient, CC, BCC and an optional message. Each action has its own button and can
+be used independently. Nothing is downloaded or sent automatically. The page remains
+available without a modal overlay. Closing the delivery panel leaves the invoice
+issued and available under **Fakturering → Fakturor**, where **Leverera** reopens it.
 
-The delivery dialog loads default copy recipients for the selected invoice:
+The email form loads default copy recipients for the selected invoice:
 the customer's **Kundens referens → E-post** becomes CC and the company's **E-post**
 becomes BCC. Defaults use the current customer/company settings, falling back to
 the archived invoice when a record is unavailable. CC and BCC can be edited for
 each submission; BCC is hidden from other email recipients. Enter comma-separated
 addresses or clear a field to omit those copies. Each list allows up to ten
 addresses. Duplicates across To, CC and BCC are removed. If defaults cannot be
-loaded, reopen the dialog before sending; PDF download remains available.
+loaded, reopen the delivery panel before sending; PDF download remains available.
 
 The optional **Meddelande** field adds up to 2000 characters of plain text to the
 invoice email, preserving line breaks. It applies only to that submission and does
@@ -336,7 +337,7 @@ verification/reset messages use the display name **Tidrapporten**.
 
 Each email request has a UUID `requestId`. Repeating it returns the recorded state
 without resending; reusing it for another recipient, copy list, message or invoice returns `409`. A lost
-HTTP response retains the ID in the dialog. Explicit resends use a new ID and ask
+HTTP response retains the ID in the email form. Explicit resends use a new ID and ask
 for confirmation. The invoice request and its encrypted mail queue entry commit in
 one transaction. `SENDING` means queued or being retried, `SENT` means SMTP accepted
 the message, and `FAILED` means retries were exhausted or the message expired.
@@ -929,7 +930,7 @@ belopp exklusive moms och valbar momssats. Förhandsgranska PDF:en innan **Godk�
 utfärda fakturan**. Ändrade rader kräver en ny förhandsgranskning. Beloppsrader ändrar
 inte tidsregistreringar och blockeras inte av osynkroniserad arbetstid.
 
-Fakturan använder samma nummerserie, kunduppgifter, leveransdialog och historik som
+Fakturan använder samma nummerserie, kunduppgifter, leveranspanel och historik som
 tidsfakturor. PDF:en visar beskrivning och belopp utan timmar/timpris. Kontaktpersonen
 visas som **Er referens** och kontaktens e-post följer befintliga CC-standardvärden.
 Flera separata beloppsfakturor kan utfärdas för samma kund och månad. Samma utkast-ID

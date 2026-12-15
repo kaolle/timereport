@@ -69,6 +69,72 @@ async function remove(page) {
     await expect(page.locator('#delete-dialog')).toBeHidden();
 }
 
+test('monthly tasks can be added, checked and removed offline and survive reopening', async ({page, context}) => {
+    await mockApi(context);
+    await open(page);
+    await context.setOffline(true);
+    const showTodo = () => page.getByRole('button', {name: 'Att göra', exact: true}).click();
+    await showTodo();
+    const month = page.locator('#todo-month');
+    const currentMonth = await month.inputValue();
+    const tasks = page.locator('#todo-list').getByRole('textbox');
+    await expect(tasks).toHaveCount(2);
+    await tasks.nth(0).fill('Granska fakturor');
+    await tasks.nth(0).press('Enter');
+    await expect(tasks.nth(1)).toBeFocused();
+    await tasks.nth(1).fill('Sammanställ utlägg');
+    await tasks.nth(1).press('Enter');
+    await expect(tasks.nth(2)).toBeFocused();
+    await tasks.nth(2).fill('Skicka underlag');
+    await page.getByRole('checkbox', {name: 'Klar, uppgift 1', exact: true}).check();
+
+    const otherMonth = currentMonth === '2030-01' ? '2030-02' : '2030-01';
+    await month.fill(otherMonth);
+    await expect(tasks).toHaveCount(2);
+    await expect(tasks.first()).toHaveValue('');
+    await tasks.nth(1).fill('Boka uppföljning');
+    await tasks.nth(1).press('Enter');
+    await expect(tasks.nth(2)).toBeFocused();
+    await tasks.nth(2).fill('Planera nästa uppdrag');
+
+    await page.reload();
+    await showTodo();
+    await expect(month).toHaveValue(currentMonth);
+    await expect(tasks.nth(2)).toHaveValue('Skicka underlag');
+    await expect(page.getByRole('checkbox', {name: 'Klar, uppgift 1', exact: true})).toBeChecked();
+    await page.getByRole('button', {name: 'Ta bort uppgift 3', exact: true}).click();
+    await expect(tasks).toHaveCount(2);
+    await month.fill(otherMonth);
+    await expect(tasks.first()).toHaveValue('Boka uppföljning');
+    await expect(tasks.last()).toHaveValue('Planera nästa uppdrag');
+    await month.fill(currentMonth);
+    await expect(tasks).toHaveCount(2);
+    await expect(tasks.last()).toHaveValue('Sammanställ utlägg');
+});
+
+test('a clipped task can be read with a tap on a narrow phone while offline', async ({page, context}) => {
+    await mockApi(context);
+    await page.setViewportSize({width: 320, height: 640});
+    await open(page);
+    await context.setOffline(true);
+    await page.getByRole('button', {name: 'Att göra', exact: true}).tap();
+    const task = page.getByRole('textbox', {name: 'Uppgift 1', exact: true});
+    const more = page.getByRole('button', {name: 'Visa hela texten för uppgift 1', exact: true});
+    const fullText = 'Följ upp tidsunderlaget med kunden och bekräfta vilka utlägg som ska tas med på nästa faktura.';
+    await task.fill('Ring kunden');
+    await expect(more).toBeHidden();
+    await task.fill(fullText);
+    await more.tap();
+    await expect(page.getByText(fullText, {exact: true})).toBeVisible();
+    await expect(task).not.toBeFocused();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await more.tap();
+    await expect(page.getByText(fullText, {exact: true})).toBeHidden();
+    await task.fill('Ring kunden igen');
+    await expect(more).toBeHidden();
+});
+
 test('vacation days keep the time form closed until the vacation mark is removed', async ({page, context}) => {
     await mockApi(context);
     await open(page);

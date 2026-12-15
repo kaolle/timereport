@@ -989,7 +989,7 @@ dialog p { font-size: 14px; color: var(--muted); }
 }
 
 /* iOS WebKit can add the input's padding outside the specified month field width. */
-.invoice-month-control {
+.month-control {
     display: flex;
     align-items: center;
     min-width: 0;
@@ -999,12 +999,12 @@ dialog p { font-size: 14px; color: var(--muted); }
     background: #fdfefb;
 }
 
-.invoice-month-control:focus-within {
+.month-control:focus-within {
     outline: 3px solid #8caa47;
     outline-offset: 3px;
 }
 
-.invoice-month-control input {
+.month-control input {
     appearance: none;
     max-width: 100%;
     min-height: 46px;
@@ -1014,8 +1014,44 @@ dialog p { font-size: 14px; color: var(--muted); }
     outline: none;
 }
 
-.invoice-month-control input::-webkit-date-and-time-value { text-align: left; }
+.month-control input::-webkit-date-and-time-value { text-align: left; }
 
 @media (hover: none) and (pointer: coarse) {
     .invoice-selection-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.todo-content { max-width: 680px; }
+.todo-month { max-width: 280px; margin-bottom: 12px; }
+.todo-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 14px 0; }
+.todo-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; }
+.todo-check { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.todo-check input { width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--green); }
+.todo-check input:disabled { opacity: .5; }
+.todo-text-wrap { position: relative; min-width: 0; }
+.todo-text { text-overflow: ellipsis; }
+.todo-text-wrap:has(.todo-more:not([hidden])) .todo-text { padding-right: 48px; }
+.todo-more {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 44px;
+    min-height: 44px;
+    border-radius: 7px;
+    background: #edf0e7;
+    color: var(--green);
+    font-weight: 700;
+}
+.todo-more[aria-expanded="true"] { background: #dce8d9; }
+.todo-full-text {
+    grid-column: 2 / -1;
+    margin: 0 0 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--paper);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.todo-row:has(.todo-check input:checked) .todo-text { color: var(--muted); text-decoration: line-through; }
+.todo-remove { color: var(--muted); background: transparent; font-size: 22px; }
+.todo-remove:hover { color: var(--red); background: var(--paper); }

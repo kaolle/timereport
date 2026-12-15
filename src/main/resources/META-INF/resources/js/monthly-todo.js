@@ -1,0 +1,186 @@
+import {today, validDate} from './domain.js';
+
+const MIN_ROWS = 2;
+
+export function configureMonthlyTodo(accountId) {
+    const picker = document.getElementById('todo-month');
+    const list = document.getElementById('todo-list');
+    const error = document.getElementById('todo-error');
+    const prefix = `timereport-todo-${accountId}-`;
+    const measure = document.createElement('canvas').getContext('2d');
+    const resize = new ResizeObserver(changes => changes.forEach(({target}) => updateFullText(target)));
+    let month = today().slice(0, 7);
+    let nextPosition = 0;
+    picker.value = month;
+
+    function showError(message) {
+        error.textContent = message;
+        error.hidden = !message;
+    }
+
+    function read(key) {
+        return JSON.parse(localStorage.getItem(key) ?? '[]');
+    }
+
+    function save(item) {
+        try {
+            const key = prefix + month;
+            const items = read(key).filter(saved => saved.id !== item.id);
+            if (item.text.trim()) items.push(item);
+            if (items.length) localStorage.setItem(key, JSON.stringify(items));
+            else localStorage.removeItem(key);
+            showError('');
+            return true;
+        } catch {
+            showError('Uppgiften kunde inte sparas på den här enheten. Försök igen.');
+            return false;
+        }
+    }
+
+    function showFullText(button, show) {
+        button.closest('.todo-row').querySelector('.todo-full-text').hidden = !show;
+        button.setAttribute('aria-expanded', String(show));
+    }
+
+    function closeFullText() {
+        const open = list.querySelector('.todo-more[aria-expanded="true"]');
+        if (open) showFullText(open, false);
+        return open;
+    }
+
+    function updateFullText(input) {
+        const button = input.parentElement.querySelector('.todo-more');
+        const fullText = button.closest('.todo-row').querySelector('.todo-full-text');
+        // Use the unadorned field width so showing the button doesn't affect this check.
+        const font = getComputedStyle(input);
+        const available = input.clientWidth - 2 * parseFloat(font.paddingLeft);
+        if (measure) measure.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+        const clipped = measure ? measure.measureText(input.value).width > available : Boolean(input.value);
+        button.hidden = !input.value.trim() || !clipped;
+        fullText.textContent = input.value;
+        if (button.hidden) showFullText(button, false);
+    }
+
+    function updateLabels() {
+        Array.from(list.children).forEach((row, index) => {
+            const number = index + 1;
+            const text = row.querySelector('.todo-text');
+            text.setAttribute('aria-label', `Uppgift ${number}`);
+            text.enterKeyHint = row.nextElementSibling ? 'next' : 'enter';
+            row.querySelector('input[type="checkbox"]').setAttribute('aria-label', `Klar, uppgift ${number}`);
+            row.querySelector('.todo-more').setAttribute('aria-label', `Visa hela texten för uppgift ${number}`);
+            row.querySelector('.todo-remove').setAttribute('aria-label', `Ta bort uppgift ${number}`);
+        });
+    }
+
+    function addRow(item = {id: crypto.randomUUID(), position: nextPosition++, text: '', done: false}) {
+        const row = document.createElement('li');
+        row.className = 'todo-row';
+        const checkLabel = document.createElement('label');
+        checkLabel.className = 'todo-check';
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = item.done;
+        checkLabel.append(check);
+        const text = document.createElement('input');
+        text.type = 'text';
+        text.className = 'todo-text';
+        text.placeholder = 'Skriv en uppgift';
+        text.maxLength = 240;
+        text.value = item.text;
+        const textWrap = document.createElement('div');
+        textWrap.className = 'todo-text-wrap';
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'todo-more';
+        more.textContent = '…';
+        more.hidden = true;
+        const fullText = document.createElement('p');
+        fullText.id = `todo-full-text-${item.id}`;
+        fullText.className = 'todo-full-text';
+        fullText.hidden = true;
+        more.setAttribute('aria-controls', fullText.id);
+        more.setAttribute('aria-expanded', 'false');
+        more.addEventListener('click', () => {
+            if (closeFullText() !== more) showFullText(more, true);
+        });
+        textWrap.append(text, more);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'todo-remove';
+        remove.textContent = '×';
+
+        function updateControls() {
+            const empty = !text.value.trim();
+            check.disabled = empty;
+            if (empty) check.checked = false;
+            remove.hidden = empty;
+        }
+
+        const saveRow = () => save({...item, text: text.value, done: check.checked});
+        check.addEventListener('change', () => {
+            if (!saveRow()) check.checked = !check.checked;
+        });
+        text.addEventListener('input', () => {
+            updateControls();
+            updateFullText(text);
+            saveRow();
+        });
+        text.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            const next = row.nextElementSibling?.querySelector('.todo-text');
+            if (next) next.focus();
+            else if (text.value.trim()) {
+                const added = addRow();
+                updateLabels();
+                added.focus();
+            }
+        });
+        remove.addEventListener('click', () => {
+            if (!save({...item, text: ''})) return;
+            const adjacent = row.nextElementSibling || row.previousElementSibling;
+            resize.unobserve(text);
+            row.remove();
+            while (list.children.length < MIN_ROWS) addRow();
+            updateLabels();
+            (adjacent || list.firstElementChild).querySelector('.todo-text').focus();
+        });
+        updateControls();
+        row.append(checkLabel, textWrap, remove, fullText);
+        list.append(row);
+        resize.observe(text);
+        return text;
+    }
+
+    function open(value = month) {
+        try {
+            const items = read(prefix + value).sort((a, b) => a.position - b.position);
+            month = value;
+            nextPosition = (items.at(-1)?.position ?? -1) + 1;
+            resize.disconnect();
+            list.replaceChildren();
+            items.forEach(item => addRow(item));
+            while (list.children.length < MIN_ROWS) addRow();
+            updateLabels();
+            showError('');
+        } catch {
+            showError('Uppgifterna kunde inte läsas på den här enheten.');
+        }
+        picker.value = month;
+    }
+
+    picker.addEventListener('change', () => {
+        if (validDate(`${picker.value}-01`)) open(picker.value);
+        else picker.value = month;
+    });
+    document.addEventListener('click', event => {
+        if (!event.target.closest('.todo-more, .todo-full-text')) closeFullText();
+    });
+    list.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const closed = closeFullText();
+        if (closed) closed.focus();
+    });
+    return {open: () => { if (error.hidden) open(); }};
+}

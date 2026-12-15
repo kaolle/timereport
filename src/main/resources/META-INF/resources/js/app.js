@@ -3,6 +3,7 @@ import {configureCustomerCodes} from './customer-codes.js';
 import {renderConnectionStatus, renderSyncSummary as renderPendingSummary} from './connection-status.js';
 import {configureSynchronization} from './synchronization.js';
 import {configureMonthlyReport} from './report.js';
+import {configureMonthlyTodo} from './monthly-todo.js';
 import {configureAppShell, configureNavigation, prepareOffline} from './app-shell.js';
 import {configureInvoicingSettings} from './invoicing-settings.js';
 import {configureInvoicingAccess} from './invoicing-access.js';
@@ -55,6 +56,7 @@ const commentSuggestions = configureCommentSuggestions({
 const changes = 'BroadcastChannel' in window ? new BroadcastChannel(`timereport-changes-${currentAccount.accountId}`) : null;
 
 const monthlyReport = configureMonthlyReport({onCache: reloadLocal});
+const monthlyTodo = configureMonthlyTodo(currentAccount.accountId);
 const invoicingSettings = configureInvoicingSettings();
 const invoicingAccess = configureInvoicingAccess(() => invoicingSettings.refreshIfOpen());
 const subscription = configureSubscription();
@@ -100,6 +102,7 @@ const {renderCodes, refreshCodes, refreshBillingLabels} = customerCodes;
 
 const navigation = configureNavigation(view => {
     if (view === 'report') void monthlyReport.refreshIfOpen();
+    if (view === 'todo') monthlyTodo.open();
     if (view === 'invoicing') void invoicingAccess.refreshIfOpen();
     if (view === 'account') void subscription.refreshIfOpen();
     if (view === 'administration') void subscriptionPricing.refreshIfOpen();

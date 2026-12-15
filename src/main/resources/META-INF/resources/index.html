@@ -68,6 +68,7 @@
         <nav class="main-navigation" aria-label="Huvudmeny">
             <button type="button" data-view="time" aria-controls="time-view" aria-current="page">Tider</button>
             <button type="button" data-view="report" aria-controls="monthly-report">Månadsrapport</button>
+            <button type="button" data-view="todo" aria-controls="todo-view">Att göra</button>
             <button type="button" data-view="invoicing" aria-controls="invoicing-view">Fakturering</button>
             <button type="button" data-view="account" aria-controls="account-view">Konto</button>
             <button type="button" id="administration-navigation" data-view="administration" aria-controls="administration-view" hidden>Administration</button>
@@ -149,6 +150,18 @@
                 min</strong><p id="report-vacation-total"></p></div>
             <p id="report-status" class="field-help" role="status"></p>
             <div id="report-weeks" class="report-weeks"></div>
+        </section>
+        <section id="todo-view" class="panel" data-view-panel="todo" aria-labelledby="todo-title" hidden>
+            <div class="todo-content">
+                <h2 id="todo-title">Att göra</h2>
+                <div class="field todo-month">
+                    <label for="todo-month">Månad</label>
+                    <div class="month-control"><input id="todo-month" type="month" required></div>
+                </div>
+                <p id="todo-help" class="field-help">Sparas automatiskt på den här enheten. Tryck Enter på sista ifyllda raden för att lägga till en ny.</p>
+                <ul id="todo-list" class="todo-list" aria-label="Månadens uppgifter" aria-describedby="todo-help"></ul>
+                <p id="todo-error" class="error-box" role="alert" hidden></p>
+            </div>
         </section>
         <section id="administration-view" class="panel" data-view-panel="administration" aria-labelledby="administration-title" hidden>
             <h2 id="administration-title">Administration</h2>
@@ -302,7 +315,7 @@
                     <div class="billing-grid invoice-selection-grid">
                         <div id="invoice-month-field" class="field">
                             <label for="invoice-draft-month">Månad</label>
-                            <div class="invoice-month-control"><input id="invoice-draft-month" type="month" required></div>
+                            <div class="invoice-month-control month-control"><input id="invoice-draft-month" type="month" required></div>
                         </div>
                         <div class="field"><label for="invoice-draft-customer">Fakturera kund</label><select id="invoice-draft-customer" required><option value="">Välj kund…</option></select></div>
                     </div>

@@ -254,6 +254,15 @@ may be incomplete. Cached data can still be older than changes made on another
 device. The IndexedDB upgrade preserves existing entries and queues. No SQL migration
 or CSV export is introduced by this feature.
 
+## Att göra
+
+**Att göra** starts with two fields per month. Press Enter on the last filled row to
+add one. Tasks are saved locally as you edit and synchronize automatically to the
+same account on other devices when the app is online. Previously local tasks are
+uploaded when each browser opens the updated app. If two devices change the same
+task differently, the local edit is kept on its own row. PostgreSQL migration V22
+adds one storage row per task.
+
 ## Faktureringsinställningar (etapp 1)
 
 Choose **Fakturering → Ditt företag** while online to configure seller details and

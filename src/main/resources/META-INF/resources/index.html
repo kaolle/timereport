@@ -158,8 +158,11 @@
                     <label for="todo-month">Månad</label>
                     <div class="month-control"><input id="todo-month" type="month" required></div>
                 </div>
-                <p id="todo-help" class="field-help">Sparas automatiskt på den här enheten. Tryck Enter på sista ifyllda raden för att lägga till en ny.</p>
+                <p id="todo-help" class="field-help">Sparas automatiskt, även offline. Tryck Enter på sista ifyllda
+                    raden för att lägga till en ny.</p>
                 <ul id="todo-list" class="todo-list" aria-label="Månadens uppgifter" aria-describedby="todo-help"></ul>
+                <p id="todo-status" class="field-help" role="status"></p>
+                <p id="todo-conflict" class="field-help" role="status" hidden></p>
                 <p id="todo-error" class="error-box" role="alert" hidden></p>
             </div>
         </section>

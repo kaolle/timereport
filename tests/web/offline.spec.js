@@ -135,6 +135,93 @@ test('a clipped task can be read with a tap on a narrow phone while offline', as
     await expect(more).toBeHidden();
 });
 
+async function mockTodos(context, server) {
+    const response = ({id, text, done, position, version}) => ({id, text, done, position, version});
+    await context.route('**/api/todos/**', async route => {
+        const request = route.request();
+        const [, , , month, id] = new URL(request.url()).pathname.split('/');
+        if (request.method() === 'GET') {
+            const tasks = [...server.items.values()].filter(item => item.month === month && item.text);
+            return route.fulfill({json: tasks.map(response)});
+        }
+        server.putAttempts++;
+        const {expectedVersion, changeId, ...task} = request.postDataJSON();
+        const current = server.items.get(id);
+        if (current?.changeId === changeId) return route.fulfill({json: response(current)});
+        if ((current?.version ?? 0) !== expectedVersion) return route.fulfill({
+            status: 409,
+            json: current ? response(current) : null
+        });
+        const saved = {...task, id, month, changeId, version: expectedVersion + 1};
+        server.items.set(id, saved);
+        if (server.loseResponse) {
+            server.loseResponse = false;
+            return route.abort('failed');
+        }
+        return route.fulfill({json: response(saved)});
+    });
+}
+
+test('monthly tasks migrate and sync between devices without losing offline edits', async ({
+                                                                                               page,
+                                                                                               context,
+                                                                                               browser
+                                                                                           }) => {
+    const server = {items: new Map(), loseResponse: true, putAttempts: 0};
+    const secondContext = await browser.newContext({hasTouch: true});
+    const second = await secondContext.newPage();
+    const showTodo = tab => tab.getByRole('button', {name: 'Att göra', exact: true}).click();
+    const tasks = tab => tab.locator('#todo-list').getByRole('textbox');
+    try {
+        for (const device of [context, secondContext]) {
+            await mockApi(device);
+            await mockTodos(device, server);
+        }
+        await open(page);
+        await page.evaluate(async accountId => {
+            const {today} = await import('/js/domain.js');
+            const item = {id: crypto.randomUUID(), position: 0, text: 'Tidigare sparad uppgift', done: false};
+            localStorage.setItem(`timereport-todo-${accountId}-${today().slice(0, 7)}`, JSON.stringify([item]));
+        }, account.accountId);
+        await showTodo(page);
+        await expect(page.locator('#todo-status')).toContainText('tillfälligt otillgänglig');
+        await page.reload();
+        await expect(page.locator('#main')).toBeVisible();
+        await expect.poll(() => server.putAttempts).toBe(2);
+        await showTodo(page);
+        await expect(page.locator('#todo-status')).toHaveText('Uppgifterna är synkroniserade.');
+        expect(server.items.size).toBe(1);
+
+        await open(second);
+        await showTodo(second);
+        await expect(tasks(second).first()).toHaveValue('Tidigare sparad uppgift');
+        await context.setOffline(true);
+        await tasks(page).first().fill('Version från offline');
+        await tasks(page).nth(1).fill('Ny uppgift från mobilen');
+        await tasks(second).first().fill('Version från datorn');
+        await expect.poll(() => [...server.items.values()].map(item => item.text)).toEqual(['Version från datorn']);
+        await context.setOffline(false);
+        await expect(page.locator('#todo-conflict')).toContainText('egen rad');
+        await expect.poll(() => [...server.items.values()].map(item => item.text).sort()).toEqual([
+            'Ny uppgift från mobilen', 'Version från datorn', 'Version från offline'
+        ]);
+
+        await showTodo(second);
+        const mobileTaskId = [...server.items.values()].find(item => item.text === 'Ny uppgift från mobilen').id;
+        const row = tab => tab.locator(`[data-todo-id="${mobileTaskId}"]`);
+        await expect(row(second).getByRole('textbox')).toHaveValue('Ny uppgift från mobilen');
+        await secondContext.setOffline(true);
+        await row(second).getByRole('button', {name: /Ta bort uppgift/}).click();
+        await expect(row(second)).toHaveCount(0);
+        await secondContext.setOffline(false);
+        await expect.poll(() => [...server.items.values()].filter(item => item.text).length).toBe(2);
+        await showTodo(page);
+        await expect(row(page)).toHaveCount(0);
+    } finally {
+        await secondContext.close();
+    }
+});
+
 test('vacation days keep the time form closed until the vacation mark is removed', async ({page, context}) => {
     await mockApi(context);
     await open(page);

@@ -1,4 +1,5 @@
 import {today, validDate} from './domain.js';
+import {configureTodoSync} from './monthly-todo-sync.js';
 
 const MIN_ROWS = 2;
 
@@ -6,29 +7,47 @@ export function configureMonthlyTodo(accountId) {
     const picker = document.getElementById('todo-month');
     const list = document.getElementById('todo-list');
     const error = document.getElementById('todo-error');
-    const prefix = `timereport-todo-${accountId}-`;
+    const status = document.getElementById('todo-status');
+    const notice = document.getElementById('todo-conflict');
     const measure = document.createElement('canvas').getContext('2d');
     const resize = new ResizeObserver(changes => changes.forEach(({target}) => updateFullText(target)));
     let month = today().slice(0, 7);
     let nextPosition = 0;
     picker.value = month;
+    const sync = configureTodoSync(accountId, {
+        canRefresh: value => value === month && !list.closest('[data-view-panel]').hidden
+            && !list.contains(document.activeElement) && error.hidden,
+        onChange(value, changed) {
+            if (value !== month) return;
+            const active = document.activeElement;
+            const oldId = active.closest('.todo-row')?.dataset.todoId;
+            const selection = active.classList.contains('todo-text') ? [active.selectionStart, active.selectionEnd] : null;
+            render();
+            if (!oldId) return;
+            const focusId = oldId === changed?.previousId ? changed.currentId : oldId;
+            const row = Array.from(list.children).find(item => item.dataset.todoId === focusId);
+            const input = row?.querySelector('.todo-text');
+            input?.focus();
+            if (selection) input?.setSelectionRange(...selection);
+        },
+        onStatus(message) {
+            if (status.textContent !== message) status.textContent = message;
+        },
+        onConflict(value, message) {
+            if (value !== month) return;
+            notice.textContent = message;
+            notice.hidden = false;
+        }
+    });
 
     function showError(message) {
         error.textContent = message;
         error.hidden = !message;
     }
 
-    function read(key) {
-        return JSON.parse(localStorage.getItem(key) ?? '[]');
-    }
-
     function save(item) {
         try {
-            const key = prefix + month;
-            const items = read(key).filter(saved => saved.id !== item.id);
-            if (item.text.trim()) items.push(item);
-            if (items.length) localStorage.setItem(key, JSON.stringify(items));
-            else localStorage.removeItem(key);
+            sync.save(month, item);
             showError('');
             return true;
         } catch {
@@ -76,6 +95,7 @@ export function configureMonthlyTodo(accountId) {
     function addRow(item = {id: crypto.randomUUID(), position: nextPosition++, text: '', done: false}) {
         const row = document.createElement('li');
         row.className = 'todo-row';
+        row.dataset.todoId = item.id;
         const checkLabel = document.createElement('label');
         checkLabel.className = 'todo-check';
         const check = document.createElement('input');
@@ -153,10 +173,9 @@ export function configureMonthlyTodo(accountId) {
         return text;
     }
 
-    function open(value = month) {
+    function render() {
         try {
-            const items = read(prefix + value).sort((a, b) => a.position - b.position);
-            month = value;
+            const items = sync.tasks(month);
             nextPosition = (items.at(-1)?.position ?? -1) + 1;
             resize.disconnect();
             list.replaceChildren();
@@ -167,7 +186,14 @@ export function configureMonthlyTodo(accountId) {
         } catch {
             showError('Uppgifterna kunde inte läsas på den här enheten.');
         }
+    }
+
+    function open(value = month) {
+        if (month !== value) notice.hidden = true;
+        month = value;
         picker.value = month;
+        render();
+        sync.open(month);
     }
 
     picker.addEventListener('change', () => {

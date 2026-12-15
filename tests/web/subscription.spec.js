@@ -195,6 +195,10 @@ for (const returnType of ['processing', 'returned']) {
 }
 
 test('return from checkout retries while payment is pending and shows the confirmed subscription automatically', async ({page, context}) => {
+    // Keep the retry timer paused until the test has observed the pending state.
+    const pausedAt = new Date();
+    await page.clock.install({time: pausedAt.getTime() - 60_000});
+    await page.clock.pauseAt(pausedAt);
     const state = await setup(page, context);
     let synchronizations = 0;
     await context.route('**/api/subscription/refresh', route => {
@@ -207,6 +211,8 @@ test('return from checkout retries while payment is pending and shows the confir
     await expect(page.locator('#subscription-payment-pending')).toBeVisible();
     await expect(page.locator('#subscription-payment-pending')).toContainText('Pågående köp');
     await expect(page.locator('#subscription-sandbox-status')).toContainText('Kontrollerar automatiskt igen');
+    expect(synchronizations).toBe(1);
+    await page.clock.runFor(2000);
     await expect(page.locator('#subscription-sandbox-status')).toContainText('betalt till');
     await expect(page.locator('#subscription-details')).toContainText('Årsabonnemang');
     await expect(page.locator('#subscription-details')).toContainText('623,75');

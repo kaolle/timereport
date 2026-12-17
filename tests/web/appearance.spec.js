@@ -24,6 +24,7 @@ async function setup(page, context, administrator = true) {
 }
 
 test('admin switches between reusable Christmas and standard themes; cached theme works offline', async ({page, context}) => {
+    await page.setViewportSize({width: 390, height: 844});
     const state = await setup(page, context);
     await page.getByRole('button', {name: 'Administration', exact: true}).click();
     await page.getByLabel('Tema för alla användare').selectOption('CHRISTMAS');
@@ -37,6 +38,12 @@ test('admin switches between reusable Christmas and standard themes; cached them
     expect(await page.locator('.christmas-snow').evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none');
     await expect(page.locator('#appearance-status')).toContainText('alla användare');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const header = await page.locator('.site-header').boundingBox();
+    const controls = await page.locator('.christmas-motion-controls').boundingBox();
+    const menu = await page.getByRole('navigation', {name: 'Huvudmeny', exact: true}).boundingBox();
+    expect(controls.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(menu.y).toBeGreaterThanOrEqual(controls.y + controls.height);
+    expect(menu.y + menu.height - header.y).toBeLessThan(240);
     await page.screenshot({path: '/tmp/tidrapporten-christmas-mobile.png'});
     await context.setOffline(true);
     await page.reload();

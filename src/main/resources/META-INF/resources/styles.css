@@ -20,16 +20,6 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .connection::before, .small-dot { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #54856e; flex-shrink: 0; }
 .connection.offline::before { background: #bd8836; }
 
-@media (max-width: 480px) {
-    .site-header {
-        flex-wrap: wrap;
-    }
-
-    .site-header .connection {
-        flex-basis: 100%;
-        justify-content: flex-end;
-    }
-}
 main { max-width: 1056px; margin: auto; padding: 36px 20px 20px; }
 .eyebrow { font-size: 10px; font-weight: 750; letter-spacing: 1.55px; margin: 0 0 12px; }
 h1 { font-size: clamp(34px, 6vw, 49px); font-weight: 600; letter-spacing: -1.7px; line-height: 1.12; margin: 0 0 12px; }
@@ -861,8 +851,6 @@ dialog p { font-size: 14px; color: var(--muted); }
 .invoice-draft-controls {
     align-items: center;
 }
-@media (max-width: 759px) { .main-navigation button { font-size: 12px; } }
-
 @media (max-width: 560px) {
     .billing-grid { grid-template-columns: minmax(0, 1fr); }
     .billing-actions > button { flex: 1 1 auto; }
@@ -950,6 +938,46 @@ dialog p { font-size: 14px; color: var(--muted); }
 .christmas-motion-controls { max-width: 1056px; margin: 34px auto 0; padding: 0 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; text-align: center; }
 .christmas-motion-controls button { min-height: 36px; padding: 6px 12px; font-size: 12px; }
 .christmas-motion-controls .field-help { margin: 0; }
+
+@media (max-width: 759px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+    .site-header {
+        min-height: 0;
+        gap: 8px;
+        padding: 6px 14px;
+    }
+
+    .site-header .brand {
+        flex-shrink: 0;
+        min-height: 44px;
+        gap: 6px;
+        font-size: 17px;
+    }
+
+    .site-header .brand-icon { width: 28px; height: 28px; border-radius: 8px; font-size: 21px; }
+    .site-header .app-version-label { margin-left: 0; font-size: 10px; }
+    .site-header .force-reload-button { order: 1; flex-basis: 44px; min-height: 44px; width: 44px; }
+
+    .site-header .connection {
+        flex: 1;
+        min-width: 0;
+        justify-content: flex-end;
+        text-align: right;
+        gap: 5px;
+        font-size: 11px;
+        line-height: 1.15;
+    }
+
+    main { padding-top: 8px; }
+    .main-navigation { gap: 2px; margin-bottom: 8px; padding-bottom: 4px; }
+    .main-navigation button { min-height: 44px; padding: 4px 8px; font-size: 12px; }
+
+    [data-theme="christmas"] .site-header { padding-bottom: 28px; }
+    [data-theme="christmas"] .site-header .brand-icon { font-size: 0; }
+    [data-theme="christmas"] .site-header .brand-icon::before { font-size: 19px; }
+    .christmas-santas { left: 15%; right: 15%; bottom: -15px; height: 44px; }
+    .christmas-santas svg { width: 31px; height: 44px; }
+    .christmas-motion-controls { margin-top: 14px; }
+}
 
 /* Explicit opt-in restores real durations despite the general reduced-motion rule above. */
 @media (prefers-reduced-motion: reduce) {
@@ -1088,14 +1116,34 @@ dialog p { font-size: 14px; color: var(--muted); }
 .todo-text-wrap { position: relative; min-width: 0; }
 
 .todo-text {
+    position: relative;
     text-overflow: ellipsis;
     border-color: transparent;
     background: transparent;
+    padding-inline: 8px;
+    color: var(--ink);
 }
 
-.todo-text:focus {
-    background: var(--white);
+:root:not([data-theme="christmas"]) .todo-row:not(:has(.todo-check input:checked)) .todo-text-wrap::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    top: 50%;
+    left: 5px;
+    width: var(--todo-marker-width, 0px);
+    max-width: calc(100% - var(--todo-marker-end, 8px));
+    height: 1.1em;
+    transform: translateY(-43%) rotate(-0.7deg);
+    background: linear-gradient(176deg, #ffed97 5%, #ffe471 48%, #fff1a7 100%);
+    clip-path: polygon(1% 13%, 19% 6%, 34% 10%, 57% 3%, 81% 8%, 99% 3%, 100% 76%, 98% 92%, 73% 88%, 52% 96%, 27% 91%, 2% 100%, 0 81%);
 }
+
+.todo-text-wrap:has(.todo-more:not([hidden])) {
+    --todo-marker-end: 50px;
+}
+
+[data-theme="christmas"] .todo-text { color: var(--green); font-weight: 600; }
+[data-theme="christmas"] .todo-text:focus { background: var(--white); }
 .todo-text-wrap:has(.todo-more:not([hidden])) .todo-text { padding-right: 48px; }
 .todo-more {
     position: absolute;
@@ -1119,6 +1167,10 @@ dialog p { font-size: 14px; color: var(--muted); }
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-.todo-row:has(.todo-check input:checked) .todo-text { color: var(--muted); text-decoration: line-through; }
+.todo-row:has(.todo-check input:checked) .todo-text {
+    color: var(--muted);
+    font-weight: 400;
+    text-decoration: line-through;
+}
 .todo-remove { color: var(--muted); background: transparent; font-size: 22px; }
 .todo-remove:hover { color: var(--red); background: var(--paper); }

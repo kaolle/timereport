@@ -84,13 +84,16 @@ export function configureMonthlyTodo(accountId) {
     }
 
     function updateFullText(input) {
-        const button = input.parentElement.querySelector('.todo-more');
+        const wrapper = input.parentElement;
+        const button = wrapper.querySelector('.todo-more');
         const fullText = button.closest('.todo-row').querySelector('.todo-full-text');
         // Use the unadorned field width so showing the button doesn't affect this check.
         const font = getComputedStyle(input);
         const available = input.clientWidth - 2 * parseFloat(font.paddingLeft);
         if (measure) measure.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-        const clipped = measure ? measure.measureText(input.value).width > available : Boolean(input.value);
+        const textWidth = measure ? measure.measureText(input.value).width : Math.max(0, available);
+        const clipped = measure ? textWidth > available : Boolean(input.value);
+        wrapper.style.setProperty('--todo-marker-width', input.value.trim() ? `${Math.ceil(textWidth) + 8}px` : '0px');
         button.hidden = !input.value.trim() || !clipped;
         fullText.textContent = input.value;
         if (button.hidden) showFullText(button, false);

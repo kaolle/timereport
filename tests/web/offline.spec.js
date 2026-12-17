@@ -524,6 +524,15 @@ test('mobile and desktop layouts fit the viewport and provide installation asset
     for (const [width, height] of [[320, 740], [390, 844], [1280, 960]]) {
         await page.setViewportSize({ width, height });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        if (width < 760) {
+            const header = await page.locator('.site-header').boundingBox();
+            const navigation = page.getByRole('navigation', {name: 'Huvudmeny', exact: true});
+            const menu = await navigation.boundingBox();
+            expect(menu.y + menu.height - header.y).toBeLessThan(175);
+            const buttonHeights = await navigation.getByRole('button').evaluateAll(buttons =>
+                buttons.map(button => button.getBoundingClientRect().height));
+            expect(buttonHeights.every(height => height >= 44)).toBe(true);
+        }
         await page.screenshot({ path: testInfo.outputPath(`layout-${width}.png`), fullPage: true });
     }
     const manifest = await (await page.request.get(`${origin}/manifest.json`)).json();

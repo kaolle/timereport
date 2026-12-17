@@ -79,8 +79,30 @@ test('monthly report lists each week by customer and clips totals to the selecte
     await expect(first.locator('.report-week-range')).toContainText('1 okt.');
     await expect(first.locator('tbody tr')).toHaveText(['FAIRA12 h 30 min', 'FAIRB2 h 00 min', 'Utan kundkod1 h 30 min']);
     await expect(first.locator('.report-week-total')).toHaveText('16 h 00 min');
-    await expect(page.locator('.report-week').last().locator('.report-week-total')).toHaveText('2 h 00 min');
+    const last = page.locator('.report-week').last();
+    await expect(last.locator('.report-week-total')).toHaveText('2 h 00 min');
+    await expect(last.locator('.report-week-range')).toContainText('31 okt.');
     await expect(page.locator('#report-weeks')).not.toContainText('OUTSIDE');
+    await expect(page.locator('#report-weeks')).not.toContainText('NOVEMBER');
+
+    const scroll = page.getByRole('region', {name: 'Veckor i vald månad', exact: true});
+    await scroll.focus();
+    await expect(scroll).toBeFocused();
+    const offset = await scroll.evaluate(area => {
+        area.scrollTop = area.scrollHeight;
+        return area.scrollTop;
+    });
+    expect(offset).toBeGreaterThan(0);
+    expect(await last.evaluate(week => week.getBoundingClientRect().bottom
+        <= week.closest('#report-scroll').getBoundingClientRect().bottom)).toBe(true);
+    await page.locator('#report-refresh').click();
+    await expect(page.locator('#report-refresh')).toBeEnabled();
+    expect(await scroll.evaluate(area => area.scrollTop)).toBe(offset);
+
+    await page.locator('#report-month').fill('2026-11');
+    await expect(page.locator('#report-status')).toContainText('Månadens tider har hämtats');
+    await expect(first.locator('.report-week-range')).toContainText('1 nov.');
+    expect(await scroll.evaluate(area => area.scrollTop)).toBe(0);
 });
 
 test('report includes unsynced edits and deletions, survives offline reload and labels uncached months', async ({
@@ -135,16 +157,41 @@ test('switching month while loading ignores an older response', async ({page, co
     await expect(page.locator('#report-total')).toHaveText('2 h 00 min');
 });
 
-test('report fits mobile and desktop and renders customer codes as plain text', async ({page, context}, testInfo) => {
+test('report fits portrait and landscape mobile views and renders customer codes as plain text', async ({
+                                                                                                            page,
+                                                                                                            context
+                                                                                                        }, testInfo) => {
     await setup(page, context, [row(1, '2026-10-01', '<img src=x onerror=alert(1)>')]);
     await openReport(page);
     await expect(page.locator('#report-weeks')).toContainText('<img src=x onerror=alert(1)>');
     await expect(page.locator('#report-weeks img')).toHaveCount(0);
-    for (const [width, height] of [[320, 740], [390, 844], [1280, 960]]) {
+    for (const [width, height] of [[320, 740], [390, 844], [932, 430]]) {
         await page.setViewportSize({width, height});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        expect(await page.locator('#report-scroll').evaluate(area => area.scrollHeight > area.clientHeight)).toBe(true);
+        const month = await page.locator('.report-controls .month-control').boundingBox();
+        const input = await page.locator('#report-month').boundingBox();
+        const refresh = await page.locator('#report-refresh').boundingBox();
+        expect(input.x + input.width).toBeLessThan(month.x + month.width);
+        expect(month.x).toBeCloseTo(refresh.x);
+        expect(month.x + month.width).toBeCloseTo(refresh.x + refresh.width);
+        expect(refresh.y).toBeGreaterThan(month.y + month.height);
         await page.locator('#monthly-report').screenshot({path: testInfo.outputPath(`monthly-report-${width}.png`)});
     }
+});
+
+test.describe('desktop report controls', () => {
+    test.use({hasTouch: false, isMobile: false, viewport: {width: 1280, height: 900}});
+
+    test('the month field and refresh button align on the same row', async ({page, context}) => {
+        await setup(page, context);
+        await openReport(page);
+        const month = await page.locator('.report-controls .month-control').boundingBox();
+        const refresh = await page.locator('#report-refresh').boundingBox();
+        expect(refresh.x).toBeGreaterThan(month.x + month.width);
+        expect(refresh.y).toBeCloseTo(month.y);
+        expect(refresh.height).toBeCloseTo(month.height);
+    });
 });
 
 

@@ -5,7 +5,7 @@ const sameContent = (a, b) => a && b && a.text === b.text && a.done === b.done &
 
 export function configureTodoSync(accountId, {canRefresh, onChange, onStatus, onConflict}) {
     const prefix = 'timereport-todo-' + accountId + '-';
-    let month;
+    let months = [];
     let timer;
     let running = false;
     let runAgain = false;
@@ -122,7 +122,9 @@ export function configureTodoSync(accountId, {canRefresh, onChange, onStatus, on
         for (const value of pendingMonths()) {
             for (const item of read(value).filter(row => row.changeId)) await upload(value, item.id);
         }
-        if (month) await download(month);
+        const results = await Promise.allSettled(months.map(download));
+        const failed = results.find(result => result.status === 'rejected');
+        if (failed) throw failed.reason;
     }
 
     async function sync() {
@@ -136,8 +138,8 @@ export function configureTodoSync(accountId, {canRefresh, onChange, onStatus, on
             const lock = prefix + 'sync';
             if (navigator.locks) await navigator.locks.request(lock, transfer);
             else await transfer();
-            if (month) {
-                onStatus(read(month).some(item => item.changeId)
+            if (months.length) {
+                onStatus(months.some(value => read(value).some(item => item.changeId))
                     ? 'Lokala ändringar väntar på synk.' : 'Uppgifterna är synkroniserade.');
             }
         } catch {
@@ -156,12 +158,12 @@ export function configureTodoSync(accountId, {canRefresh, onChange, onStatus, on
         timer = setTimeout(() => void sync(), delay);
     }
 
-    function open(value) {
-        month = value;
+    function open(values, {announce = true} = {}) {
+        months = values;
         if (navigator.onLine) {
-            onStatus('Hämtar uppgifter …');
-            schedule();
-        } else {
+            if (announce) onStatus('Hämtar uppgifter …');
+            schedule(announce ? 0 : 250);
+        } else if (announce) {
             onStatus('Visar uppgifter som sparats på den här enheten.');
         }
     }

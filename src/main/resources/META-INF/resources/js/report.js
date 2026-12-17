@@ -18,7 +18,10 @@ export function configureMonthlyReport({onCache}) {
     const month = document.getElementById('report-month');
     const status = document.getElementById('report-status');
     const refresh = document.getElementById('report-refresh');
+    const scroll = document.getElementById('report-scroll');
+    const list = document.getElementById('report-weeks');
     let local;
+    let renderedMonth;
     let loading = false;
     let failure = '';
     let requestRevision = 0;
@@ -34,13 +37,13 @@ export function configureMonthlyReport({onCache}) {
             status.textContent = error.message;
             document.getElementById('report-total').textContent = '—';
             document.getElementById('report-vacation-total').textContent = '';
-            document.getElementById('report-weeks').replaceChildren();
+            list.replaceChildren();
+            renderedMonth = undefined;
             return;
         }
         document.getElementById('report-total').textContent = formatMinutes(report.workedMinutes);
         document.getElementById('report-vacation-total').textContent = report.vacationDays
             ? `${report.vacationDays} ${report.vacationDays === 1 ? 'semesterdag' : 'semesterdagar'}` : '';
-        const list = document.getElementById('report-weeks');
         const cards = report.weeks.map(week => {
             const card = element('section', 'report-week');
             card.dataset.weekStart = week.weekStart;
@@ -98,7 +101,10 @@ export function configureMonthlyReport({onCache}) {
             card.append(table);
             return card;
         });
+        const scrollTop = month.value === renderedMonth ? scroll.scrollTop : 0;
         list.replaceChildren(...cards);
+        scroll.scrollTop = scrollTop;
+        renderedMonth = month.value;
         const cached = data.reportMonths.find(row => row.month === month.value);
         const pending = data.entries.some(entry => entry.date >= report.from && entry.date <= report.to && entry.syncState !== 'synced')
             || data.vacationOutbox.some(day => day.date >= report.from && day.date <= report.to);

@@ -2,39 +2,55 @@ import {today, validDate} from './domain.js';
 import {configureTodoSync} from './monthly-todo-sync.js';
 
 const MIN_ROWS = 2;
+const MONTH_BUFFER = 3;
+const SCROLL_EDGE = 64;
+const monthFormat = new Intl.DateTimeFormat('sv-SE', {month: 'long', year: 'numeric', timeZone: 'UTC'});
+
+function shiftMonth(value, steps) {
+    const date = new Date(`${value}-01T00:00:00Z`);
+    date.setUTCMonth(date.getUTCMonth() + steps);
+    const year = date.getUTCFullYear();
+    return year >= 1 && year <= 9999 ? date.toISOString().slice(0, 7) : null;
+}
 
 export function configureMonthlyTodo(accountId) {
     const picker = document.getElementById('todo-month');
+    const scroll = document.getElementById('todo-scroll');
     const list = document.getElementById('todo-list');
     const error = document.getElementById('todo-error');
     const status = document.getElementById('todo-status');
-    const notice = document.getElementById('todo-conflict');
+    const groups = new Map();
     const measure = document.createElement('canvas').getContext('2d');
     const resize = new ResizeObserver(changes => changes.forEach(({target}) => updateFullText(target)));
     let month = today().slice(0, 7);
-    let nextPosition = 0;
+    let nearbyMonths = new Set();
     picker.value = month;
     const sync = configureTodoSync(accountId, {
-        canRefresh: value => value === month && !list.closest('[data-view-panel]').hidden
-            && !list.contains(document.activeElement) && error.hidden,
+        canRefresh(value) {
+            const group = groups.get(value);
+            return group && nearbyMonths.has(value) && !list.closest('[data-view-panel]').hidden
+                && !group.rows.contains(document.activeElement) && error.hidden;
+        },
         onChange(value, changed) {
-            if (value !== month) return;
+            const group = groups.get(value);
+            if (!group) return;
             const active = document.activeElement;
-            const oldId = active.closest('.todo-row')?.dataset.todoId;
-            const selection = active.classList.contains('todo-text') ? [active.selectionStart, active.selectionEnd] : null;
-            render();
+            const oldId = group.rows.contains(active) ? active.closest('.todo-row')?.dataset.todoId : null;
+            const selection = active?.classList.contains('todo-text') ? [active.selectionStart, active.selectionEnd] : null;
+            preserveScroll(() => renderRows(group));
             if (!oldId) return;
             const focusId = oldId === changed?.previousId ? changed.currentId : oldId;
-            const row = Array.from(list.children).find(item => item.dataset.todoId === focusId);
+            const row = Array.from(group.rows.children).find(item => item.dataset.todoId === focusId);
             const input = row?.querySelector('.todo-text');
-            input?.focus();
+            input?.focus({preventScroll: true});
             if (selection) input?.setSelectionRange(...selection);
         },
         onStatus(message) {
             if (status.textContent !== message) status.textContent = message;
         },
         onConflict(value, message) {
-            if (value !== month) return;
+            const notice = groups.get(value)?.notice;
+            if (!notice) return;
             notice.textContent = message;
             notice.hidden = false;
         }
@@ -45,9 +61,9 @@ export function configureMonthlyTodo(accountId) {
         error.hidden = !message;
     }
 
-    function save(item) {
+    function save(value, item) {
         try {
-            sync.save(month, item);
+            sync.save(value, item);
             showError('');
             return true;
         } catch {
@@ -80,8 +96,8 @@ export function configureMonthlyTodo(accountId) {
         if (button.hidden) showFullText(button, false);
     }
 
-    function updateLabels() {
-        Array.from(list.children).forEach((row, index) => {
+    function updateLabels(rows) {
+        Array.from(rows.children).forEach((row, index) => {
             const number = index + 1;
             const text = row.querySelector('.todo-text');
             text.setAttribute('aria-label', `Uppgift ${number}`);
@@ -92,7 +108,8 @@ export function configureMonthlyTodo(accountId) {
         });
     }
 
-    function addRow(item = {id: crypto.randomUUID(), position: nextPosition++, text: '', done: false}) {
+    function addRow(group, item = {id: crypto.randomUUID(), position: group.nextPosition++, text: '', done: false}) {
+        const {rows, value} = group;
         const row = document.createElement('li');
         row.className = 'todo-row';
         row.dataset.todoId = item.id;
@@ -137,7 +154,7 @@ export function configureMonthlyTodo(accountId) {
             remove.hidden = empty;
         }
 
-        const saveRow = () => save({...item, text: text.value, done: check.checked});
+        const saveRow = () => save(value, {...item, text: text.value, done: check.checked});
         check.addEventListener('change', () => {
             if (!saveRow()) check.checked = !check.checked;
         });
@@ -152,54 +169,138 @@ export function configureMonthlyTodo(accountId) {
             const next = row.nextElementSibling?.querySelector('.todo-text');
             if (next) next.focus();
             else if (text.value.trim()) {
-                const added = addRow();
-                updateLabels();
+                const added = addRow(group);
+                updateLabels(rows);
                 added.focus();
             }
         });
         remove.addEventListener('click', () => {
-            if (!save({...item, text: ''})) return;
+            if (!save(value, {...item, text: ''})) return;
             const adjacent = row.nextElementSibling || row.previousElementSibling;
             resize.unobserve(text);
             row.remove();
-            while (list.children.length < MIN_ROWS) addRow();
-            updateLabels();
-            (adjacent || list.firstElementChild).querySelector('.todo-text').focus();
+            while (rows.children.length < MIN_ROWS) addRow(group);
+            updateLabels(rows);
+            (adjacent || rows.firstElementChild).querySelector('.todo-text').focus();
         });
         updateControls();
         row.append(checkLabel, textWrap, remove, fullText);
-        list.append(row);
+        rows.append(row);
         resize.observe(text);
         return text;
     }
 
-    function render() {
+    function renderRows(group) {
+        const {rows, value} = group;
         try {
-            const items = sync.tasks(month);
-            nextPosition = (items.at(-1)?.position ?? -1) + 1;
-            resize.disconnect();
-            list.replaceChildren();
-            items.forEach(item => addRow(item));
-            while (list.children.length < MIN_ROWS) addRow();
-            updateLabels();
-            showError('');
+            const items = sync.tasks(value);
+            group.nextPosition = (items.at(-1)?.position ?? -1) + 1;
+            rows.querySelectorAll('.todo-text').forEach(input => resize.unobserve(input));
+            rows.replaceChildren();
+            items.forEach(item => addRow(group, item));
+            while (rows.children.length < MIN_ROWS) addRow(group);
+            updateLabels(rows);
         } catch {
             showError('Uppgifterna kunde inte läsas på den här enheten.');
         }
     }
 
-    function open(value = month) {
-        if (month !== value) notice.hidden = true;
+    function addMonth(value, prepend = false) {
+        const section = document.createElement('section');
+        section.className = 'todo-month-group';
+        section.dataset.todoMonth = value;
+        const heading = document.createElement('h3');
+        heading.id = `todo-heading-${value}`;
+        heading.textContent = monthFormat.format(new Date(`${value}-01T00:00:00Z`));
+        section.setAttribute('aria-labelledby', heading.id);
+        const rows = document.createElement('ul');
+        rows.className = 'todo-list';
+        const notice = document.createElement('p');
+        notice.className = 'field-help';
+        notice.setAttribute('role', 'status');
+        notice.hidden = true;
+        section.append(heading, rows, notice);
+        if (prepend) list.prepend(section);
+        else list.append(section);
+        const group = {value, section, heading, rows, notice, nextPosition: 0};
+        groups.set(value, group);
+        renderRows(group);
+    }
+
+    function preserveScroll(update) {
+        const top = scroll.getBoundingClientRect().top + scroll.clientTop;
+        const anchor = Array.from(list.children).find(section => section.getBoundingClientRect().bottom > top);
+        const anchorTop = anchor?.getBoundingClientRect().top;
+        update();
+        if (anchor?.isConnected) scroll.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+    }
+
+    function refreshMonths(announce = false) {
+        const viewport = scroll.getBoundingClientRect();
+        const nearby = Array.from(list.children).filter(section => {
+            const bounds = section.getBoundingClientRect();
+            return bounds.top < viewport.bottom + 160 && bounds.bottom > viewport.top - 160;
+        }).map(section => section.dataset.todoMonth);
+        if (!announce && nearby.length === nearbyMonths.size && nearby.every(value => nearbyMonths.has(value))) return;
+        nearbyMonths = new Set(nearby);
+        sync.open(nearby, {announce});
+    }
+
+    function selectMonth(value, jump = false) {
+        const newRange = !groups.has(value);
+        if (newRange) {
+            resize.disconnect();
+            list.replaceChildren();
+            groups.clear();
+            addMonth(value);
+        }
+        for (let step = 1; step <= MONTH_BUFFER; step++) {
+            const previous = shiftMonth(value, -step);
+            const next = shiftMonth(value, step);
+            if (previous && !groups.has(previous)) addMonth(previous, true);
+            if (next && !groups.has(next)) addMonth(next);
+        }
         month = value;
-        picker.value = month;
-        render();
-        sync.open(month);
+        picker.value = value;
+        for (const group of groups.values()) {
+            const selected = group.value === value;
+            group.section.toggleAttribute('data-selected', selected);
+            if (selected) group.heading.setAttribute('aria-current', 'date');
+            else group.heading.removeAttribute('aria-current');
+        }
+        if (jump || newRange) {
+            const sectionTop = groups.get(value).section.getBoundingClientRect().top;
+            const scrollTop = scroll.getBoundingClientRect().top + scroll.clientTop;
+            scroll.scrollTop += sectionTop - scrollTop - 12;
+        }
+        refreshMonths(true);
+    }
+
+    function extend(direction) {
+        const edge = direction < 0 ? list.firstElementChild : list.lastElementChild;
+        const start = edge.dataset.todoMonth;
+        for (let step = 1; step <= MONTH_BUFFER; step++) {
+            const value = shiftMonth(start, direction * step);
+            if (!value) break;
+            addMonth(value, direction < 0);
+        }
     }
 
     picker.addEventListener('change', () => {
-        if (validDate(`${picker.value}-01`)) open(picker.value);
+        if (validDate(`${picker.value}-01`) && shiftMonth(picker.value, 0)) selectMonth(picker.value, true);
         else picker.value = month;
     });
+    scroll.addEventListener('scroll', () => {
+        if (!list.firstElementChild || !scroll.clientHeight) return;
+        if (scroll.scrollTop < SCROLL_EDGE) {
+            const top = scroll.scrollTop;
+            const height = scroll.scrollHeight;
+            extend(-1);
+            scroll.scrollTop = top + scroll.scrollHeight - height;
+        }
+        if (scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < SCROLL_EDGE) extend(1);
+        refreshMonths();
+    }, {passive: true});
     document.addEventListener('click', event => {
         if (!event.target.closest('.todo-more, .todo-full-text')) closeFullText();
     });
@@ -208,5 +309,10 @@ export function configureMonthlyTodo(accountId) {
         const closed = closeFullText();
         if (closed) closed.focus();
     });
-    return {open: () => { if (error.hidden) open(); }};
+    return {
+        open() {
+            if (error.hidden) preserveScroll(() => groups.forEach(renderRows));
+            selectMonth(month);
+        }
+    };
 }

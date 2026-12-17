@@ -77,7 +77,8 @@ test('monthly tasks can be added, checked and removed offline and survive reopen
     await showTodo();
     const month = page.locator('#todo-month');
     const currentMonth = await month.inputValue();
-    const tasks = page.locator('#todo-list').getByRole('textbox');
+    const selected = page.locator('.todo-month-group[data-selected]');
+    const tasks = selected.getByRole('textbox');
     await expect(tasks).toHaveCount(2);
     await tasks.nth(0).fill('Granska fakturor');
     await tasks.nth(0).press('Enter');
@@ -86,7 +87,7 @@ test('monthly tasks can be added, checked and removed offline and survive reopen
     await tasks.nth(1).press('Enter');
     await expect(tasks.nth(2)).toBeFocused();
     await tasks.nth(2).fill('Skicka underlag');
-    await page.getByRole('checkbox', {name: 'Klar, uppgift 1', exact: true}).check();
+    await selected.getByRole('checkbox', {name: 'Klar, uppgift 1', exact: true}).check();
 
     const otherMonth = currentMonth === '2030-01' ? '2030-02' : '2030-01';
     await month.fill(otherMonth);
@@ -101,8 +102,8 @@ test('monthly tasks can be added, checked and removed offline and survive reopen
     await showTodo();
     await expect(month).toHaveValue(currentMonth);
     await expect(tasks.nth(2)).toHaveValue('Skicka underlag');
-    await expect(page.getByRole('checkbox', {name: 'Klar, uppgift 1', exact: true})).toBeChecked();
-    await page.getByRole('button', {name: 'Ta bort uppgift 3', exact: true}).click();
+    await expect(selected.getByRole('checkbox', {name: 'Klar, uppgift 1', exact: true})).toBeChecked();
+    await selected.getByRole('button', {name: 'Ta bort uppgift 3', exact: true}).click();
     await expect(tasks).toHaveCount(2);
     await month.fill(otherMonth);
     await expect(tasks.first()).toHaveValue('Boka uppföljning');
@@ -118,8 +119,9 @@ test('a clipped task can be read with a tap on a narrow phone while offline', as
     await open(page);
     await context.setOffline(true);
     await page.getByRole('button', {name: 'Att göra', exact: true}).tap();
-    const task = page.getByRole('textbox', {name: 'Uppgift 1', exact: true});
-    const more = page.getByRole('button', {name: 'Visa hela texten för uppgift 1', exact: true});
+    const selected = page.locator('.todo-month-group[data-selected]');
+    const task = selected.getByRole('textbox', {name: 'Uppgift 1', exact: true});
+    const more = selected.getByRole('button', {name: 'Visa hela texten för uppgift 1', exact: true});
     const fullText = 'Följ upp tidsunderlaget med kunden och bekräfta vilka utlägg som ska tas med på nästa faktura.';
     await task.fill('Ring kunden');
     await expect(more).toBeHidden();
@@ -162,6 +164,60 @@ async function mockTodos(context, server) {
     });
 }
 
+test('the task overview extends when scrolling and saves edits in the correct month', async ({page, context}) => {
+    const december = {
+        id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        month: '2030-12',
+        text: 'Avsluta året',
+        done: false,
+        position: 0,
+        version: 1
+    };
+    const server = {items: new Map([[december.id, december]]), putAttempts: 0};
+    await mockApi(context);
+    await mockTodos(context, server);
+    await open(page);
+    await page.getByRole('button', {name: 'Att göra', exact: true}).tap();
+    const picker = page.locator('#todo-month');
+    await picker.fill('2031-01');
+    const scroll = page.getByRole('region', {name: 'Att göra per månad', exact: true});
+    const sections = page.locator('.todo-month-group');
+    await expect(page.locator('.todo-month-group[data-selected]')).toHaveAttribute('data-todo-month', '2031-01');
+    const task = page.locator('[data-todo-month="2030-12"]').getByRole('textbox').first();
+    await expect(task).toHaveValue('Avsluta året');
+    await task.fill('Sammanställ december');
+    await expect.poll(() => server.items.get(december.id)).toMatchObject({
+        month: '2030-12',
+        text: 'Sammanställ december'
+    });
+
+    await page.setViewportSize({width: 1280, height: 900});
+    await picker.fill('2031-02');
+    const selected = page.locator('.todo-month-group[data-selected]');
+    await expect(selected).toHaveAttribute('data-todo-month', '2031-02');
+    const topInList = section => section.evaluate(month => month.getBoundingClientRect().top
+        - month.closest('#todo-scroll').getBoundingClientRect().top);
+    expect(await topInList(selected)).toBeGreaterThanOrEqual(0);
+    expect(await topInList(selected)).toBeLessThan(40);
+    const beforeLater = await sections.count();
+    await scroll.evaluate(area => {
+        area.scrollTop = area.scrollHeight;
+    });
+    await expect.poll(() => sections.count()).toBeGreaterThan(beforeLater);
+    const beforeEarlier = await sections.count();
+    const firstMonth = await sections.first().getAttribute('data-todo-month');
+    const first = page.locator(`[data-todo-month="${firstMonth}"]`);
+    const anchorOffset = await first.evaluate(section => {
+        const area = section.closest('#todo-scroll');
+        area.scrollTop = 0;
+        return section.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    });
+    await expect.poll(() => sections.count()).toBeGreaterThan(beforeEarlier);
+    expect(await topInList(first)).toBeCloseTo(anchorOffset);
+    await expect(picker).toHaveValue('2031-02');
+    await expect(task).toHaveValue('Sammanställ december');
+});
+
 test('monthly tasks migrate and sync between devices without losing offline edits', async ({
                                                                                                page,
                                                                                                context,
@@ -171,7 +227,7 @@ test('monthly tasks migrate and sync between devices without losing offline edit
     const secondContext = await browser.newContext({hasTouch: true});
     const second = await secondContext.newPage();
     const showTodo = tab => tab.getByRole('button', {name: 'Att göra', exact: true}).click();
-    const tasks = tab => tab.locator('#todo-list').getByRole('textbox');
+    const tasks = tab => tab.locator('.todo-month-group[data-selected]').getByRole('textbox');
     try {
         for (const device of [context, secondContext]) {
             await mockApi(device);
@@ -201,7 +257,7 @@ test('monthly tasks migrate and sync between devices without losing offline edit
         await tasks(second).first().fill('Version från datorn');
         await expect.poll(() => [...server.items.values()].map(item => item.text)).toEqual(['Version från datorn']);
         await context.setOffline(false);
-        await expect(page.locator('#todo-conflict')).toContainText('egen rad');
+        await expect(page.locator('.todo-month-group[data-selected]').getByRole('status')).toContainText('egen rad');
         await expect.poll(() => [...server.items.values()].map(item => item.text).sort()).toEqual([
             'Ny uppgift från mobilen', 'Version från datorn', 'Version från offline'
         ]);

@@ -240,6 +240,7 @@ and minutes. Deleted entries and vacation days contribute no worked time.
 Weeks with vacation show the marked dates and **Semester hela arbetsveckan** when
 all five weekdays are marked within the selected month. The month also shows a
 count of marked vacation days, including any marked weekends.
+The week list scrolls within the selected month, below the month selector and totals.
 
 Selecting the report fetches the full month's time entries and vacation days through the existing
 account-authenticated range API. Local pending edits, additions, and deletions are
@@ -256,8 +257,10 @@ or CSV export is introduced by this feature.
 
 ## Att göra
 
-**Att göra** starts with two fields per month. Press Enter on the last filled row to
-add one. Tasks are saved locally as you edit and synchronize automatically to the
+**Att göra** shows the selected month and its neighbors in a scrollable list. Scroll
+in either direction to show more months or use the month picker to jump ahead. Each month
+starts with two fields. Press Enter on the last filled row to add one. Tasks are
+saved locally as you edit and synchronize automatically to the
 same account on other devices when the app is online. Previously local tasks are
 uploaded when each browser opens the updated app. If two devices change the same
 task differently, the local edit is kept on its own row. PostgreSQL migration V22

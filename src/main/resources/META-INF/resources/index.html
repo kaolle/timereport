@@ -142,28 +142,34 @@
         <section id="monthly-report" class="panel monthly-report" data-view-panel="report" aria-labelledby="report-title" hidden>
             <h2 id="report-title">Månadsrapport</h2>
             <div class="report-controls">
-                <div class="field"><label for="report-month">Månad</label><input id="report-month" type="month"
-                                                                                 required></div>
+                <div class="field">
+                    <label for="report-month">Månad</label>
+                    <div class="month-control"><input id="report-month" type="month" required></div>
+                </div>
                 <button id="report-refresh" class="secondary-button" type="button">Hämta månadens tider</button>
             </div>
             <div class="report-total-panel"><p class="eyebrow">MÅNADENS ARBETADE TID</p><strong id="report-total">0 h 00
                 min</strong><p id="report-vacation-total"></p></div>
             <p id="report-status" class="field-help" role="status"></p>
-            <div id="report-weeks" class="report-weeks"></div>
+            <div id="report-scroll" class="month-scroll" role="region" aria-label="Veckor i vald månad" tabindex="0">
+                <div id="report-weeks" class="report-weeks"></div>
+            </div>
         </section>
         <section id="todo-view" class="panel" data-view-panel="todo" aria-labelledby="todo-title" hidden>
             <div class="todo-content">
                 <h2 id="todo-title">Att göra</h2>
                 <div class="field todo-month">
-                    <label for="todo-month">Månad</label>
+                    <label for="todo-month">Gå till månad</label>
                     <div class="month-control"><input id="todo-month" type="month" required></div>
                 </div>
                 <p id="todo-help" class="field-help">Sparas automatiskt, även offline. Tryck Enter på sista ifyllda
                     raden för att lägga till en ny.</p>
-                <ul id="todo-list" class="todo-list" aria-label="Månadens uppgifter" aria-describedby="todo-help"></ul>
                 <p id="todo-status" class="field-help" role="status"></p>
-                <p id="todo-conflict" class="field-help" role="status" hidden></p>
                 <p id="todo-error" class="error-box" role="alert" hidden></p>
+                <div id="todo-scroll" class="month-scroll todo-scroll" role="region" aria-label="Att göra per månad"
+                     aria-describedby="todo-help" tabindex="0">
+                    <div id="todo-list" class="todo-months"></div>
+                </div>
             </div>
         </section>
         <section id="administration-view" class="panel" data-view-panel="administration" aria-labelledby="administration-title" hidden>

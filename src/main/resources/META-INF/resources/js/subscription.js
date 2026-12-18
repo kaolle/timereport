@@ -26,25 +26,27 @@ export function configureSubscription() {
     let returnTimer;
     let awaitingPayment = false;
 
+    function paymentPending() {
+        return awaitingPayment || latest?.status === 'PENDING';
+    }
+
     function hasCurrentSubscription() {
-        return awaitingPayment || latest && (['PENDING', 'ACTIVE', 'PAST_DUE'].includes(latest.status)
+        return paymentPending() || latest && (['ACTIVE', 'PAST_DUE'].includes(latest.status)
             || latest.paidUntil && new Date(latest.paidUntil).getTime() > Date.now());
     }
 
     function offerVisibility() {
-        $('subscription-payment-pending').hidden = !awaitingPayment && latest?.status !== 'PENDING';
+        $('subscription-payment-pending').hidden = !paymentPending();
         const sandbox = latest?.sandboxCheckoutAvailable === true;
         const active = Boolean(hasCurrentSubscription());
         showPrices.hidden = !sandbox || !active;
         showPrices.textContent = pricesExpanded ? 'Dölj nya priser' : 'Se nya priser';
         showPrices.setAttribute('aria-expanded', String(pricesExpanded));
         $('subscription-offers').hidden = !sandbox || active && !pricesExpanded;
-        $('subscription-price-help').hidden = !sandbox || !active || !pricesExpanded;
-        $('subscription-price-help').textContent = awaitingPayment || latest?.status === 'PENDING'
-            ? 'Ditt köp behandlas. Vänta tills betalningen är bekräftad innan du försöker köpa ett nytt abonnemang.'
-            : 'De här priserna gäller nya köp. Ditt nuvarande pris ändras inte. Du kan köpa ett nytt abonnemang när ditt nuvarande abonnemang är avslutat och din betalda period har löpt ut.'
-                + (latest?.portalAvailable && !latest.cancelAtPeriodEnd && latest.status !== 'CANCELED'
-                    ? ' Säg upp via Hantera abonnemang för att stoppa nästa förnyelse.' : '');
+        $('subscription-price-help').hidden = !sandbox || !active || !pricesExpanded || paymentPending();
+        $('subscription-price-help').textContent = 'De här priserna gäller nya köp. Ditt nuvarande pris ändras inte. Du kan köpa ett nytt abonnemang när ditt nuvarande abonnemang är avslutat och din betalda period har löpt ut.'
+            + (latest?.portalAvailable && !latest.cancelAtPeriodEnd && latest.status !== 'CANCELED'
+                ? ' Säg upp via Hantera abonnemang för att stoppa nästa förnyelse.' : '');
         monthly.hidden = yearly.hidden = active;
     }
 
@@ -101,19 +103,20 @@ export function configureSubscription() {
             $(`subscription-${suffix}-price`).textContent = offer ? `${money.format(offer.totalIncludingVat)} / ${period(plan)}` : 'Priset är inte tillgängligt ännu.';
             $(`subscription-${suffix}-vat`).textContent = offer ? `Inklusive ${offer.vatPercent} % moms${offer.vatInclusive ? '' : ` (${money.format(offer.amount)} exklusive moms)`}.` : '';
         }
-        $('subscription-details').replaceChildren();
-        $('subscription-details').hidden = false;
-        detail('Plan', subscription.plan ? subscription.plan === 'MONTHLY' ? 'Månadsabonnemang' : 'Årsabonnemang'
-            : awaitingPayment || state === 'PENDING' ? 'Inväntar betalningsbekräftelse' : 'Inget betalt abonnemang');
+        const details = $('subscription-details');
+        details.replaceChildren();
+        if (subscription.plan) detail('Plan', subscription.plan === 'MONTHLY' ? 'Månadsabonnemang' : 'Årsabonnemang');
+        else if (!paymentPending()) detail('Plan', 'Inget betalt abonnemang');
         if (subscription.ownerAccess) detail('Särskild åtkomst', 'Ägaråtkomst till Fakturering');
         if (subscription.currentPrice) detail('Ditt pris', `${money.format(subscription.currentPrice.totalIncludingVat)} per ${period(subscription.currentPrice.plan)}, inklusive moms`);
         if (subscription.paidUntil) detail('Betalt till', date(subscription.paidUntil));
         if (subscription.nextBillingAt && !subscription.cancelAtPeriodEnd) detail('Nästa debitering', date(subscription.nextBillingAt));
+        details.hidden = !details.childElementCount;
         if (state === 'PAST_DUE') {
             status.textContent = subscription.graceUntil ? `Förnyelsen är inte betald. Betala före ${date(subscription.graceUntil)} för att behålla abonnemanget.`
                 : 'Förnyelsen är inte betald. Öppna Hantera abonnemang för att kontrollera betalningen.';
-        } else if (state === 'PENDING' || awaitingPayment) {
-            status.textContent = 'Betalningen behandlas. Uppdatera status om en stund. Fakturering öppnas när betalningen är bekräftad.';
+        } else if (paymentPending()) {
+            status.textContent = '';
         } else if (subscription.paidUntil && ['ACTIVE', 'CANCELED'].includes(state) && new Date(subscription.paidUntil).getTime() > Date.now()) {
             status.textContent = subscription.cancelAtPeriodEnd || state === 'CANCELED'
                 ? `Abonnemanget är uppsagt och förnyas inte. Betalt till ${date(subscription.paidUntil)}.`
@@ -146,7 +149,8 @@ export function configureSubscription() {
         let retryReturn = false;
         const refreshButton = $('subscription-status-refresh');
         refreshButton.textContent = 'Uppdaterar abonnemangsstatus …';
-        status.textContent = synchronizeWithStripe ? 'Kontrollerar abonnemanget hos Stripe …' : 'Hämtar abonnemangsstatus …';
+        status.textContent = paymentPending() ? ''
+            : synchronizeWithStripe ? 'Kontrollerar abonnemanget hos Stripe …' : 'Hämtar abonnemangsstatus …';
         controls();
         try {
             const response = await authenticatedFetch(synchronizeWithStripe ? '/api/subscription/refresh' : '/api/subscription', {
@@ -155,10 +159,9 @@ export function configureSubscription() {
             if (!response.ok) throw new Error(result.message || 'Abonnemanget kunde inte hämtas. Försök igen.');
             if (started === revision) {
                 render(result);
-                if (synchronize) status.textContent = `Abonnemangsstatus uppdaterad. ${status.textContent}`;
+                if (synchronize && !paymentPending()) status.textContent = `Abonnemangsstatus uppdaterad. ${status.textContent}`;
                 retryReturn = returning && ['NONE', 'PENDING'].includes(result.status) && returnRefreshes > 0;
                 if (!retryReturn) returnRefreshes = 0;
-                else status.textContent = 'Betalningen behandlas. Kontrollerar automatiskt igen om en stund …';
             }
         } catch (error) {
             if (started === revision) {

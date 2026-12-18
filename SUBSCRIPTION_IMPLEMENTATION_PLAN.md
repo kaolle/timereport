@@ -134,7 +134,7 @@ Flödena för nytt köp, återförsök, Stripe-retur och kundportal finns i
   Enbart idempotens på ett enskilt knapptryck skyddar inte mot köp från två flikar.
 - Skapa Checkout i subscription-läge med `MONTHLY` eller `YEARLY`, SEK, fastställd
   momshantering och tjänsteägarens säljardata. Spara en kontobunden köpreferens.
-- Lås returadresser till `PUBLIC_URL`. Visa ”Betalningen behandlas” efter återkomst
+- Lås returadresser till `PUBLIC_URL`. Visa ”Vi väntar på betalningsbekräftelse” efter återkomst
   och läs status från backend. En success-URL eller ett klientpåstående får aldrig
   aktivera faktureringen.
 

@@ -4,6 +4,7 @@ const monthly = {id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Månad', pla
     vatPercent: 25, vatInclusive: false, totalIncludingVat: 61.25};
 const yearly = {...monthly, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'År', plan: 'YEARLY', amount: 499, totalIncludingVat: 623.75};
 const account = {accountId: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test'};
+const pendingNotice = 'Vi väntar på betalningsbekräftelse. Fakturering öppnas när betalningen är bekräftad. Du behöver inte starta ett nytt köp.';
 
 async function setup(page, context, subscription = {}) {
     const state = {status: {status: 'NONE', entitled: false, invoicingAvailable: false,
@@ -156,8 +157,9 @@ for (const status of ['ACTIVE', 'PAST_DUE', 'CANCELED', 'PENDING']) {
         await toggle.click();
         await expect(page.locator('#subscription-offers')).toBeVisible();
         await expect(page.locator('#subscription-monthly-price')).toContainText('61,25');
-        await expect(page.locator('#subscription-price-help')).toContainText(status === 'PENDING'
-            ? 'Ditt köp behandlas' : 'din betalda period har löpt ut');
+        const priceHelp = page.locator('#subscription-price-help');
+        if (status === 'PENDING') await expect(priceHelp).toBeHidden();
+        else await expect(priceHelp).toContainText('din betalda period har löpt ut');
         await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
         await expect(page.locator('#subscription-buy-yearly')).toBeHidden();
         await page.getByRole('button', {name: 'Dölj nya priser', exact: true}).click();
@@ -209,8 +211,10 @@ test('return from checkout retries while payment is pending and shows the confir
     });
     await page.goto('/?subscription=processing');
     await expect(page.locator('#subscription-payment-pending')).toBeVisible();
-    await expect(page.locator('#subscription-payment-pending')).toContainText('Pågående köp');
-    await expect(page.locator('#subscription-sandbox-status')).toContainText('Kontrollerar automatiskt igen');
+    await expect(page.locator('#subscription-payment-pending')).toHaveText(pendingNotice);
+    await expect(page.locator('#subscription-details')).toContainText('Årsabonnemang');
+    await expect(page.locator('#subscription-status-refresh')).toBeEnabled();
+    await expect(page.locator('#subscription-sandbox-status')).toBeEmpty();
     expect(synchronizations).toBe(1);
     await page.clock.runFor(2000);
     await expect(page.locator('#subscription-sandbox-status')).toContainText('betalt till');
@@ -231,9 +235,9 @@ test('pending payment has a persistent notice when opening the account later', a
     await setup(page, context, {status: 'PENDING'});
     await openSubscription(page);
     await expect(page.locator('#subscription-payment-pending')).toBeVisible();
-    await expect(page.locator('#subscription-payment-pending')).toContainText('betalningen behandlas');
-    await expect(page.locator('#subscription-payment-pending')).toContainText('Du behöver inte starta ett nytt köp');
-    await expect(page.locator('#subscription-details')).toContainText('Inväntar betalningsbekräftelse');
+    await expect(page.locator('#subscription-payment-pending')).toHaveText(pendingNotice);
+    await expect(page.locator('#subscription-sandbox-status')).toBeEmpty();
+    await expect(page.locator('#subscription-details')).toBeHidden();
     await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
     await page.locator('#subscription-payment-pending').screenshot({path: testInfo.outputPath('pending-payment.png')});
 });
@@ -250,7 +254,8 @@ test('checkout return displays pending purchase before a subscription has been s
     await page.goto('/?subscription=processing');
     try {
         await expect(page.locator('#subscription-payment-pending')).toBeVisible();
-        await expect(page.locator('#subscription-payment-pending')).toContainText('Vi väntar på betalningsbekräftelse');
+        await expect(page.locator('#subscription-payment-pending')).toHaveText(pendingNotice);
+        await expect(page.locator('#subscription-sandbox-status')).toBeEmpty();
         await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
     } finally { finish(); }
     await expect(page.locator('#subscription-payment-pending')).toBeHidden();

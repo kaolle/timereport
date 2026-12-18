@@ -390,9 +390,8 @@ continue to use the local, read-only `GET /api/subscription` endpoint.
 Returning from Stripe Checkout or the customer portal triggers the same account-scoped
 reconciliation automatically. Pending purchases are checked up to six times, with
 two seconds between completed checks; errors stop polling and show the retry control.
-A persistent **Pågående köp – betalningen behandlas** notice appears while payment
-confirmation is pending, including immediately after returning from Checkout before
-the first synchronization finishes. It disappears when the subscription is confirmed.
+The account shows a single **Vi väntar på betalningsbekräftelse** notice while
+the purchase is pending, including immediately after returning from Checkout.
 For accounts with a current subscription or remaining paid time, new purchase
 prices are collapsed under **Se nya priser** without purchase buttons. The panel
 explains that a new subscription requires the current one to end and paid time to

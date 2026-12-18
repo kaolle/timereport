@@ -404,7 +404,6 @@ dialog p { font-size: 14px; color: var(--muted); }
 .price-vat-option input { width: 22px; height: 22px; }
 .subscription-price-list { display: grid; gap: 14px; margin-top: 20px; }
 .subscription-payment-pending { margin: 16px 0; padding: 16px; border: 1px solid #d6b56a; border-radius: 12px; background: #fff8e8; color: #594219; }
-.subscription-payment-pending p { margin: 8px 0 0; }
 .subscription-price-card { padding: 18px; border: 1px solid var(--line); border-radius: 12px; }
 .subscription-price-card h4 { margin: 0 0 10px; font-size: 18px; }
 .subscription-price-card p { margin: 8px 0; }

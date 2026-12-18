@@ -11,10 +11,12 @@ import jakarta.ws.rs.core.UriInfo;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.util.UUID;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class InvoicingRolloutFilterTest {
@@ -61,23 +63,55 @@ class InvoicingRolloutFilterTest {
     }
 
     @Test
-    void sandboxBuyerCanStartCheckoutButCannotUseInvoicing() {
+    void unpaidSandboxBuyerCanStartCheckoutAndIsBlockedFromInvoicing() {
         when(identity.accountId()).thenReturn(accountId);
         when(subscriptions.status(accountId)).thenReturn(snapshot(false));
         when(request.getUriInfo()).thenReturn(uri);
         when(uri.getPath()).thenReturn("api/invoicing/invoices");
         var rollout = new InvoicingRollout(true, true, Optional.of(accountId.toString()));
 
-        assertEquals(true, rollout.canStartSandboxCheckout(snapshot(false)));
-        assertEquals(false, rollout.availableTo(snapshot(false)));
-        assertEquals(false, rollout.canAccessSandboxBilling(SubscriptionSnapshot.builder()
+        assertTrue(rollout.canStartSandboxCheckout(snapshot(false)));
+        assertFalse(rollout.availableTo(snapshot(false)));
+        assertFalse(rollout.canAccessSandboxBilling(SubscriptionSnapshot.builder()
                 .accountId(UUID.randomUUID()).state(SubscriptionState.NONE).build()));
         new InvoicingRolloutFilter(identity, subscriptions, rollout).filter(request);
-        verify(request).abortWith(any());
+        var response = ArgumentCaptor.forClass(Response.class);
+        verify(request).abortWith(response.capture());
+        assertEquals(403, response.getValue().getStatus());
+        assertEquals("SUBSCRIPTION_REQUIRED", ((InvoicingConflictResponse) response.getValue().getEntity()).code());
+    }
+
+    @Test
+    void onlyAnApprovedSandboxBuyerWithAValidSubscriptionCanUseInvoicing() {
+        var otherAccount = UUID.randomUUID();
+        var buyers = Optional.of(accountId.toString());
+        var rollout = new InvoicingRollout(true, true, buyers, false);
+        Instant now = Instant.now();
+        Instant paidUntil = now.plus(1, ChronoUnit.DAYS);
+        var paid = paidSubscription(accountId, paidUntil);
+
+        assertNull(rollout.blockReason(paid));
+        assertEquals("SUBSCRIPTION_REQUIRED", rollout.blockReason(snapshot(false)));
+        assertEquals("SUBSCRIPTION_REQUIRED", rollout.blockReason(paidSubscription(accountId, now.minus(1, ChronoUnit.DAYS))));
+        assertEquals("INVOICING_COMING_SOON", rollout.blockReason(paidSubscription(otherAccount, paidUntil)));
+        assertEquals("INVOICING_COMING_SOON", new InvoicingRollout(true, false, buyers, true)
+                .blockReason(paid));
+
+        when(identity.accountId()).thenReturn(accountId);
+        when(subscriptions.status(accountId)).thenReturn(paid);
+        when(request.getUriInfo()).thenReturn(uri);
+        when(uri.getPath()).thenReturn("api/invoicing/invoices");
+        new InvoicingRolloutFilter(identity, subscriptions, rollout).filter(request);
+        verify(request, never()).abortWith(any());
     }
 
     private SubscriptionSnapshot snapshot(boolean owner) {
         return SubscriptionSnapshot.builder().accountId(accountId).state(SubscriptionState.NONE)
                 .ownerAccess(owner).build();
+    }
+
+    private SubscriptionSnapshot paidSubscription(UUID account, Instant paidUntil) {
+        return SubscriptionSnapshot.builder().accountId(account).state(SubscriptionState.ACTIVE)
+                .paidUntil(paidUntil).build();
     }
 }

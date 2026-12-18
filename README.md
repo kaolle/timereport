@@ -409,9 +409,9 @@ To test a purchase with a separate, verified account while this rollout is activ
 look up its UUID with `SELECT id FROM accounts WHERE email = 'test@example.com';`
 and set `SUBSCRIPTION_SANDBOX_BUYER_ACCOUNT_IDS` to that UUID (comma-separated for
 more than one). Leave the variable unset otherwise. This permits only those accounts
-to use Stripe test Checkout and Portal; it does **not** unlock invoicing. When sandbox
-Checkout is enabled, the test account sees monthly and yearly purchase options under **Konto → Abonnemang**.
-Its status response exposes `sandboxCheckoutAvailable` for this control.
+to use Stripe test Checkout and Portal during rollout. When sandbox Checkout is
+enabled, listed testers see purchase options under **Konto → Abonnemang** and
+can open **Fakturering** once they have a paid period or valid renewal grace.
 
 Stage 4 completes **Konto → Abonnemang**. It shows the account's existing price
 (including VAT), paid-through date, next renewal, and current offers for new purchases.

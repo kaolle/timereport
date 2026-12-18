@@ -216,8 +216,11 @@ Verifiera grant-raden efter deployment enligt
 `SUBSCRIPTION_ENFORCE_INVOICE_ACCESS=true` vara påslagen för att neka obetalda
 konton åtkomst. Standardvärdet är nu `true`; ta bort eventuella äldre `false`-värden.
 `SUBSCRIPTION_INVOICING_OWNER_ONLY=true` är på som standard under testperioden.
-Den begränsar fakturerings-API:et och Stripe Checkout/Portal till konton med aktiv
-`OWNER`-behörighet. Andra användare kan registrera tid och ser en ”kommer snart”-vy.
+Den reserverar Fakturering för konton med aktiv `OWNER`-behörighet. Andra användare
+kan registrera tid och ser en ”kommer snart”-vy om de saknar teståtkomst.
+`SUBSCRIPTION_SANDBOX_BUYER_ACCOUNT_IDS` anger vilka testkonton som får köpa via
+Stripe i sandbox. Samma konton får öppna Fakturering när Checkout är aktiverat och
+de har en betald period eller giltig respittid efter en misslyckad förnyelse.
 Kontrollera att `kaolle@gmail.com` har en aktiv grant innan denna revision driftsätts;
 annars blir även ditt konto spärrat. Sätt flaggan till `false` först vid lansering.
 V14 lägger till spårning av Checkout-sessioners giltighet och färdigbehandlade köp.

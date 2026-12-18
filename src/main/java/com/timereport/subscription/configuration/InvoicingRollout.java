@@ -5,8 +5,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import java.util.Arrays;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -43,8 +43,10 @@ public class InvoicingRollout {
 
     public String blockReason(SubscriptionSnapshot subscription) {
         if (subscription.ownerAccess()) return null;
-        if (ownerOnly) return "INVOICING_COMING_SOON";
-        return enforce && !subscription.canInvoiceAt(Instant.now()) ? "SUBSCRIPTION_REQUIRED" : null;
+        boolean sandboxInvoicing = ownerOnly && canStartSandboxCheckout(subscription);
+        if (ownerOnly && !sandboxInvoicing) return "INVOICING_COMING_SOON";
+        return (enforce || sandboxInvoicing) && !subscription.canInvoiceAt(Instant.now())
+                ? "SUBSCRIPTION_REQUIRED" : null;
     }
 
     public boolean canStartSandboxCheckout(SubscriptionSnapshot subscription) {

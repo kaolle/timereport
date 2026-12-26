@@ -15,6 +15,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 
 @QuarkusTest
 class ProcessingAgreementPublicationTest {
@@ -31,6 +32,7 @@ class ProcessingAgreementPublicationTest {
         String terms = "Första avtalstexten för test.";
         try {
             given().get(ADMIN).then().statusCode(401);
+            given().get(CUSTOMER + "/notice").then().statusCode(401);
             publish(user.accessToken(), "first", terms).statusCode(403);
             execute("INSERT INTO account_roles(account_id, role) VALUES (?, 'admin')", actor);
             var admin = auth.login(user.email(), AuthTestSupport.PASSWORD).accessToken();
@@ -54,6 +56,8 @@ class ProcessingAgreementPublicationTest {
                     .body(Map.of("version", "list-2", "text", "Ny förteckning"))
                     .post(ADMIN + "/subprocessors").then().statusCode(201);
             given().get("/api/subprocessors").then().statusCode(200).body(containsString("Ny förteckning"));
+            given().auth().oauth2(buyer.accessToken()).get(CUSTOMER + "/notice").then().statusCode(200)
+                    .body("pendingVersion", nullValue());
             given().auth().oauth2(buyer.accessToken()).get(CUSTOMER).then().statusCode(200)
                     .body("current.version", equalTo("first"), "subprocessors.version", equalTo("list-2"),
                             "acceptances[0].digest", equalTo(digest));
@@ -61,6 +65,10 @@ class ProcessingAgreementPublicationTest {
                     .post(CUSTOMER).then().statusCode(409);
             publish(admin, "first", "Ny text").statusCode(409);
             publish(admin, "second", "Andra avtalstexten.").statusCode(201);
+            given().auth().oauth2(buyer.accessToken()).get(CUSTOMER + "/notice").then().statusCode(200)
+                    .header("Cache-Control", equalTo("no-store")).body("pendingVersion", equalTo("second"));
+            given().auth().oauth2(user.accessToken()).get(CUSTOMER + "/notice").then().statusCode(200)
+                    .body("pendingVersion", nullValue());
             given().auth().oauth2(admin).get(ADMIN).then().statusCode(200).body("currentVersion", equalTo("second"));
             given().auth().oauth2(buyer.accessToken()).get(CUSTOMER).then().statusCode(200).body("current.version", equalTo("second"));
             given().auth().oauth2(buyer.accessToken()).contentType("application/json").body(acceptance)

@@ -37,6 +37,15 @@ public class ProcessingAgreementResource {
                 .subprocessors(AgreementTermsResponse.from(agreements.subprocessors())).acceptances(acceptances).build();
     }
 
+    @GET
+    @Path("/notice")
+    @Produces(MediaType.APPLICATION_JSON)
+    @ResponseHeader(name = "Cache-Control", value = "no-store")
+    public AgreementNoticeResponse notice() {
+        return AgreementNoticeResponse.builder()
+                .pendingVersion(agreements.pendingUpdate(identity.accountId()).orElse(null)).build();
+    }
+
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)

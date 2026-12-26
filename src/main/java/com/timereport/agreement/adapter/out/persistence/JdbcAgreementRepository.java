@@ -131,6 +131,24 @@ public class JdbcAgreementRepository implements AgreementRepository {
     }
 
     @Override
+    public boolean hasOnlyEarlierAcceptances(UUID accountId, AgreementTerms terms) {
+        try (var connection = dataSource.getConnection(); var query = connection.prepareStatement("""
+                SELECT count(*) > 0 AND NOT bool_or(version = ? AND digest = ?)
+                FROM processing_agreement_acceptances WHERE account_id = ?
+                """)) {
+            query.setString(1, terms.version());
+            query.setString(2, terms.digest());
+            query.setObject(3, accountId);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getBoolean(1);
+            }
+        } catch (SQLException e) {
+            throw databaseError(e);
+        }
+    }
+
+    @Override
     public Optional<AgreementAcceptance> accept(UUID accountId, AgreementTerms terms, String companyName, String organizationNumber,
                                       String representativeName, Instant acceptedAt, String subprocessorVersion) {
         try (var connection = dataSource.getConnection(); var insert = connection.prepareStatement("""

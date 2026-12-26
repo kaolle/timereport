@@ -375,6 +375,8 @@ De aktuella villkoren och listan över underbiträden kan läsas utan inloggning
 via `GET /api/terms` och `GET /api/subprocessors`. V25 lägger in den första
 förteckningen. Kontrollera bolag och behandlingsplatser mot driftsavtalen.
 
+Vid inloggning visas **Granska avtalet** för konton som har godkänt en äldre
+avtalsversion. En ändrad underbiträdeslista utlöser ingen påminnelse.
 Under **Konto → Allmänna villkor och biträdesavtal** godkänner kundens företrädare
 villkoren för företaget. Godkännandet anger företag, organisationsnummer, namn,
 kontots e-postadress, tidpunkt, avtalstext och versionen av underbiträdeslistan.

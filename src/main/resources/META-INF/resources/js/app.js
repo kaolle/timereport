@@ -9,7 +9,7 @@ import {configureInvoicingSettings} from './invoicing-settings.js';
 import {configureInvoicingAccess} from './invoicing-access.js';
 import {configureSubscription} from './subscription.js';
 import {configureAgreementEditor} from './agreement-editor.js';
-import {configureProcessingAgreement} from './processing-agreement.js';
+import {configureAgreementReader, configureProcessingAgreement} from './processing-agreement.js';
 import {configureSubscriptionPricing} from './subscription-pricing.js';
 import {configureAccountTools, logout, requireAccount} from './auth.js';
 import {configureCommentSuggestions} from './comment-suggestions.js';
@@ -27,6 +27,7 @@ import {
 
 configureAppShell();
 configureAppearance();
+const agreementReader = configureAgreementReader();
 const currentAccount = await requireAccount();
 selectAccount(currentAccount.accountId);
 configureAccountTools(currentAccount);
@@ -61,7 +62,7 @@ const monthlyReport = configureMonthlyReport({onCache: reloadLocal});
 const monthlyTodo = configureMonthlyTodo(currentAccount.accountId);
 const invoicingSettings = configureInvoicingSettings();
 const invoicingAccess = configureInvoicingAccess(() => invoicingSettings.refreshIfOpen());
-const processingAgreement = configureProcessingAgreement(() => void subscription.refreshIfOpen());
+const processingAgreement = configureProcessingAgreement(() => void subscription.refreshIfOpen(), agreementReader);
 const subscription = configureSubscription(processingAgreement.open);
 configureAgreementEditor(() => {
     navigation.showView('administration');
@@ -115,6 +116,11 @@ const navigation = configureNavigation(view => {
         processingAgreement.refreshIfOpen();
     }
     if (view === 'administration') void subscriptionPricing.refreshIfOpen();
+});
+
+$('agreement-notice-open').addEventListener('click', () => {
+    navigation.showView('account');
+    processingAgreement.open();
 });
 
 function message(id, text) {

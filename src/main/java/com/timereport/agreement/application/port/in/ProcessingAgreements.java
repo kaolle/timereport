@@ -17,4 +17,5 @@ public interface ProcessingAgreements {
     Optional<AgreementAcceptance> accept(UUID accountId, String expectedVersion, String expectedDigest,
                                          String companyName, String organizationNumber, String representativeName, String subprocessorVersion);
     boolean hasAcceptedCurrent(UUID accountId);
+    Optional<String> pendingUpdate(UUID accountId);
 }

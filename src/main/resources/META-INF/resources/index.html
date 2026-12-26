@@ -54,8 +54,10 @@
                 <p id="auth-password-help" class="field-help">Nya lösenord ska ha minst 15 tecken.</p></div>
             <button id="auth-submit" class="primary-button" type="submit" disabled>Logga in</button>
         </form>
-        <p class="field-help"><a href="/api/terms" target="_blank" rel="noopener">Allmänna villkor och dataskydd</a>
-            · <a href="/api/subprocessors" target="_blank" rel="noopener">Underbiträden</a></p>
+        <div class="agreement-links">
+            <button type="button" class="text-button" data-document="terms" aria-haspopup="dialog">Allmänna villkor och dataskydd</button>
+            <button type="button" class="text-button" data-document="subprocessors" aria-haspopup="dialog">Underbiträden</button>
+        </div>
         <p id="auth-status" role="status">Förbereder inloggning…</p>
         <button id="auth-link-retry" type="button" class="secondary-button" hidden>Försök igen</button>
         <a id="auth-complete-login" class="primary-button auth-complete-login" href="/?login=1" hidden>Fortsätt till inloggning</a>
@@ -76,6 +78,10 @@
             <button type="button" id="administration-navigation" data-view="administration" aria-controls="administration-view" hidden>Administration</button>
             <button type="button" data-view="installation" aria-controls="installation-view">Installation</button>
         </nav>
+        <div id="agreement-notice" class="notice" hidden>
+            <span id="agreement-notice-text" role="status"></span>
+            <button type="button" class="secondary-button" id="agreement-notice-open">Granska avtalet</button>
+        </div>
         <p id="sync-summary" class="sync-summary" role="status" hidden></p>
         <div id="notice" class="notice" role="status" hidden></div>
         <div id="fatal" class="error-box" role="alert" hidden></div>
@@ -248,25 +254,25 @@
             <button id="logout" type="button" class="secondary-button">Logga ut</button>
             <details id="processing-agreement">
                 <summary>Allmänna villkor och biträdesavtal</summary>
-                <p><a href="/api/terms" target="_blank" rel="noopener">Läs allmänna villkor, dataskyddspolicy och biträdesavtal</a></p>
-                <p><a href="/api/subprocessors" target="_blank" rel="noopener">Lista över underbiträden</a></p>
-                <p class="field-help">Godkänn avtalet för ditt företag innan du väljer abonnemang.</p>
+                <div class="agreement-links">
+                    <button type="button" class="text-button" data-document="terms" aria-haspopup="dialog">Läs allmänna villkor, dataskyddspolicy och biträdesavtal</button>
+                    <button type="button" class="text-button" data-document="subprocessors" aria-haspopup="dialog">Lista över underbiträden</button>
+                </div>
                 <button type="button" class="secondary-button" id="agreement-admin-open" hidden>Öppna avtalsunderlag i Administration</button>
                 <p id="agreement-status" role="status"></p>
-                <ul id="agreement-history" hidden></ul>
                 <form id="agreement-form" hidden>
                     <p id="agreement-version" class="field-help"></p>
-                    <pre id="agreement-text" class="agreement-text" tabindex="0" aria-label="Allmänna villkor och biträdesavtal"></pre>
-                    <details>
-                        <summary id="agreement-list-version">Underbiträden</summary>
-                        <pre class="agreement-text" id="agreement-list" tabindex="0"></pre>
-                    </details>
                     <div class="field"><label for="agreement-company">Företagsnamn</label><input id="agreement-company" maxlength="200" autocomplete="organization" required></div>
                     <div class="field"><label for="agreement-org">Organisationsnummer</label><input id="agreement-org" maxlength="40" required></div>
                     <div class="field"><label for="agreement-representative">Ditt namn</label><input id="agreement-representative" maxlength="150" autocomplete="name" required></div>
                     <label class="price-vat-option"><input id="agreement-authorized" type="checkbox" required> Jag är behörig att godkänna villkoren för företaget.</label>
                     <button id="agreement-accept" type="submit" class="primary-button">Godkänn villkoren och biträdesavtalet</button>
+                    <p class="field-help">Godkänn avtalet för ditt företag innan du väljer abonnemang.</p>
                 </form>
+                <section id="agreement-history-section" aria-labelledby="agreement-history-title" hidden>
+                    <h4 id="agreement-history-title">Godkända avtal</h4>
+                    <ul id="agreement-history"></ul>
+                </section>
             </details>
             <section id="subscription-sandbox" class="subscription-sandbox" aria-labelledby="subscription-sandbox-title" tabindex="-1">
                 <h3 id="subscription-sandbox-title">Abonnemang</h3>
@@ -496,6 +502,14 @@
         <footer><span>Tidrapporten</span></footer>
     </main>
     <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Ta bort registreringen?</h2><p>Den tas bort från dagens översikt på den här enheten.</p><div class="dialog-actions"><button type="button" id="cancel-delete" class="secondary-button">Behåll</button><button type="button" id="confirm-delete" class="danger-button">Ta bort</button></div></dialog>
+    <dialog id="agreement-dialog" aria-labelledby="agreement-dialog-title">
+        <div class="agreement-dialog-header">
+            <h2 id="agreement-dialog-title"></h2>
+            <button type="button" class="secondary-button" id="agreement-close" autofocus>Stäng</button>
+        </div>
+        <pre id="agreement-text" class="agreement-text" tabindex="0" aria-labelledby="agreement-dialog-title"></pre>
+        <p id="agreement-dialog-status" role="status" hidden></p>
+    </dialog>
     <section id="invoice-delivery-dialog" class="invoice-delivery-panel" role="region" aria-labelledby="invoice-delivery-title" hidden>
         <h3 id="invoice-delivery-title" tabindex="-1">Fakturan är utfärdad</h3>
         <p>Välj hur du vill leverera fakturan. Du kan både ladda ner och skicka den, var för sig.</p>

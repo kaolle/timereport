@@ -68,4 +68,10 @@ public class ProcessingAgreementService implements ProcessingAgreements {
     public boolean hasAcceptedCurrent(UUID accountId) {
         return current().filter(terms -> repository.accepted(accountId, terms)).isPresent();
     }
+
+    @Override
+    public Optional<String> pendingUpdate(UUID accountId) {
+        return current().filter(terms -> repository.hasOnlyEarlierAcceptances(accountId, terms))
+                .map(AgreementTerms::version);
+    }
 }

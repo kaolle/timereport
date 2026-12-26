@@ -33,9 +33,13 @@ async function openSubscription(page) {
 }
 
 test('agreement acceptance unlocks checkout and can be downloaded from the account', async ({page, context}) => {
-    const terms = {version: '2026-12', digest: 'a'.repeat(64), text: 'Personuppgiftsbiträdesavtal för Tidrapporten.'};
+    const terms = {version: '2026-12', digest: 'a'.repeat(64),
+        text: 'Personuppgiftsbiträdesavtal för Tidrapporten.\n' + 'Avtalsvillkor\n'.repeat(80) + 'Slut.'};
     let acceptance;
     const state = await setup(page, context, {checkoutBlockReason: 'PROCESSING_AGREEMENT_REQUIRED'});
+    await context.route('**/api/processing-agreement/notice', route =>
+        route.fulfill({json: {pendingVersion: acceptance ? null : terms.version}}));
+    await page.reload();
     await context.route('**/api/subscription/checkout', route => acceptance
         ? route.fulfill({json: {url: 'https://checkout.stripe.com/c/pay/test'}})
         : route.fulfill({status: 409, json: {code: 'PROCESSING_AGREEMENT_REQUIRED', message: 'Godkänn biträdesavtalet.'}}));
@@ -43,7 +47,9 @@ test('agreement acceptance unlocks checkout and can be downloaded from the accou
         route.fulfill({contentType: 'text/html', body: '<h1>Checkout</h1>'}));
     await context.route('**/api/processing-agreement', route => {
         if (route.request().method() === 'GET')
-            return route.fulfill({json: {current: terms, subprocessors: {version: '2026-12-26', text: 'Neon'}, acceptances: acceptance ? [acceptance] : []}});
+            return route.fulfill({json: {current: terms, subprocessors: {version: '2026-12-26', text: 'Neon'},
+                acceptances: [acceptance || {version: '2025-12', digest: 'b'.repeat(64), companyName: 'Testföretaget AB',
+                    acceptedAt: '2025-12-18T12:00:00Z'}]}});
         expect(route.request().postDataJSON()).toEqual({
             version: terms.version, digest: terms.digest, subprocessorVersion: '2026-12-26', companyName: 'Testföretaget AB',
             organizationNumber: '556000-0000', representativeName: 'Kontakt Test', authorized: true
@@ -55,18 +61,41 @@ test('agreement acceptance unlocks checkout and can be downloaded from the accou
     });
     await context.route('**/api/processing-agreement/receipt/copy', route =>
         route.fulfill({contentType: 'text/plain', body: terms.text}));
-    await openSubscription(page);
+    await expect(page.locator('#agreement-notice')).toContainText('Version 2026-12');
+    await page.getByRole('button', {name: 'Granska avtalet'}).click();
+    await expect(page.locator('#processing-agreement')).toHaveJSProperty('open', true);
     await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
-    await page.getByRole('button', {name: 'Visa avtalsvillkoren', exact: true}).click();
-    await expect(page.locator('#agreement-text')).toHaveText(terms.text);
     const form = page.locator('#agreement-form');
     await form.getByLabel('Företagsnamn', {exact: true}).fill('Testföretaget AB');
+    const history = page.locator('#agreement-history-section');
+    await expect(history).toContainText('Version 2025-12');
+    expect(await form.evaluate(element => element.nextElementSibling.id)).toBe('agreement-history-section');
+    const dialog = page.locator('#agreement-dialog');
+    const termsButton = page.getByRole('button', {name: 'Läs allmänna villkor, dataskyddspolicy och biträdesavtal'});
+    await termsButton.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#agreement-text')).toContainText(terms.text);
+    const content = dialog.locator('#agreement-text');
+    await content.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await expect(dialog.getByRole('button', {name: 'Stäng'})).toBeInViewport();
+    await dialog.getByRole('button', {name: 'Stäng'}).click();
+    await expect(termsButton).toBeFocused();
+    await page.getByRole('button', {name: 'Lista över underbiträden'}).click();
+    await expect(dialog).toContainText('Neon');
+    expect(await content.evaluate(element => element.scrollTop)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(form.getByLabel('Företagsnamn', {exact: true})).toHaveValue('Testföretaget AB');
     await form.getByLabel('Organisationsnummer', {exact: true}).fill('556000-0000');
     await form.getByLabel('Ditt namn', {exact: true}).fill('Kontakt Test');
     await form.getByRole('checkbox', {name: /Jag är behörig/}).check();
     await form.getByRole('button', {name: 'Godkänn villkoren och biträdesavtalet', exact: true}).click();
     await expect(page.locator('#agreement-status')).toContainText('Du har godkänt');
+    await expect(page.locator('#agreement-notice')).toBeHidden();
     await expect(page.locator('#agreement-form')).toBeHidden();
+    await expect(page.getByText('Godkänn avtalet för ditt företag innan du väljer abonnemang.')).toBeHidden();
+    await expect(history).toContainText('Version 2026-12');
     const download = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Ladda ner avtalet', exact: true}).click();
     expect((await download).suggestedFilename()).toBe('Tidrapporten-avtal.txt');

@@ -17,24 +17,109 @@ function readableAgreement(text) {
     });
 }
 
-export function configureProcessingAgreement(onAccepted) {
+export function configureAgreementReader() {
+    const dialog = document.getElementById('agreement-dialog');
+    const title = document.getElementById('agreement-dialog-title');
+    const content = document.getElementById('agreement-text');
+    const status = document.getElementById('agreement-dialog-status');
+    let documents = {};
+    let request;
+
+    function showText(text) {
+        content.textContent = readableAgreement(text);
+        content.scrollTop = 0;
+        status.hidden = true;
+    }
+
+    async function open(button) {
+        request?.abort();
+        const key = button.dataset.document;
+        const documentVersion = button.closest('#processing-agreement') && documents[key];
+        title.textContent = key === 'terms' ? 'Allmänna villkor och biträdesavtal' : 'Underbiträden';
+        content.textContent = '';
+        status.hidden = true;
+        button.focus({preventScroll: true});
+        dialog.showModal();
+        if (documentVersion) {
+            showText(`Version ${documentVersion.version}\n\n${documentVersion.text}`);
+            return;
+        }
+        status.textContent = 'Hämtar dokumentet …';
+        status.hidden = false;
+        const controller = new AbortController();
+        request = controller;
+        try {
+            const response = await fetch('/api/' + key, {cache: 'no-store', signal: controller.signal});
+            if (!response.ok) throw new Error();
+            const text = await response.text();
+            if (!controller.signal.aborted) showText(text);
+        } catch {
+            if (!controller.signal.aborted) status.textContent = 'Kunde inte hämta dokumentet. Stäng och försök igen.';
+        }
+    }
+
+    document.querySelectorAll('[data-document]').forEach(button => {
+        button.addEventListener('click', () => void open(button));
+    });
+    document.getElementById('agreement-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const bounds = dialog.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right ||
+            event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        if (!dialog.open) request?.abort();
+    });
+    return {setDocuments(terms, subprocessors) {
+        documents = {terms, subprocessors};
+    }};
+}
+
+export function configureProcessingAgreement(onAccepted, reader) {
     const $ = id => document.getElementById(id);
     const panel = $('processing-agreement');
     const status = $('agreement-status');
     const history = $('agreement-history');
     const form = $('agreement-form');
     const accept = $('agreement-accept');
+    const notice = $('agreement-notice');
     let accountId = rememberedAccount()?.accountId;
     let revision = 0;
+    let noticeRequest;
+    let noticeChecked = false;
     let current;
     let subprocessors;
     let busy = false;
 
+    function showNotice(version) {
+        noticeRequest?.abort();
+        notice.hidden = !version;
+        $('agreement-notice-text').textContent = version
+            ? `Nya villkor finns att godkänna. Version ${version}.` : '';
+    }
+
+    async function checkNotice() {
+        if (noticeChecked || !navigator.onLine || document.documentElement.dataset.sessionState !== 'ready') return;
+        noticeChecked = true;
+        const controller = new AbortController();
+        noticeRequest = controller;
+        try {
+            const response = await authenticatedFetch(endpoint + '/notice', {
+                cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+            });
+            if (!response.ok) throw new Error();
+            const result = await response.json();
+            if (!controller.signal.aborted) showNotice(result.pendingVersion);
+        } catch {
+            if (!controller.signal.aborted) noticeChecked = false;
+        }
+    }
+
     function render(result) {
         current = result.current;
         subprocessors = result.subprocessors;
-        $('agreement-list-version').textContent = subprocessors ? `Underbiträden · Version ${subprocessors.version}` : 'Underbiträden';
-        $('agreement-list').textContent = subprocessors?.text || '';
+        reader.setDocuments(current, subprocessors);
         const acceptances = result.acceptances;
         history.replaceChildren();
         for (const acceptance of acceptances) {
@@ -49,12 +134,12 @@ export function configureProcessingAgreement(onAccepted) {
             row.append(text, button);
             history.append(row);
         }
-        history.hidden = !acceptances.length;
+        $('agreement-history-section').hidden = !acceptances.length;
         const approved = current && acceptances.some(acceptance =>
             acceptance.version === current.version && acceptance.digest === current.digest);
+        showNotice(current && !approved && acceptances.length ? current.version : null);
         form.hidden = !current || approved || !subprocessors;
         $('agreement-version').textContent = current ? `Avtalsversion ${current.version}` : '';
-        $('agreement-text').textContent = readableAgreement(current?.text || '');
         status.textContent = approved ? 'Du har godkänt den aktuella avtalsversionen.'
             : current && !subprocessors ? 'Kunde inte läsa listan över underbiträden. Öppna avsnittet igen.'
             : current ? '' : 'Inget aktivt biträdesavtal finns för godkännande just nu.';
@@ -122,7 +207,10 @@ export function configureProcessingAgreement(onAccepted) {
             changed = response.status === 409;
             reload = true;
             if (changed) $('agreement-authorized').checked = false;
-            else form.reset();
+            else {
+                showNotice(null);
+                form.reset();
+            }
         } catch {
             if (started === revision) status.textContent = 'Kunde inte spara godkännandet. Kontrollera uppgifterna och försök igen.';
         } finally {
@@ -143,15 +231,22 @@ export function configureProcessingAgreement(onAccepted) {
 
     window.addEventListener('auth-session-changed', event => {
         const next = rememberedAccount()?.accountId;
-        if (next === accountId && event.detail !== 'expired') return;
+        if (next === accountId && event.detail !== 'expired') {
+            if (event.detail === 'ready') void checkNotice();
+            return;
+        }
         accountId = next;
+        noticeChecked = false;
         revision++;
         busy = false;
         accept.disabled = false;
         form.reset();
         render({current: null, acceptances: []});
         panel.open = false;
+        if (event.detail === 'ready') void checkNotice();
     });
+    window.addEventListener('online', checkNotice);
+    void checkNotice();
     panel.addEventListener('toggle', () => { if (panel.open) void load(); });
     return {refreshIfOpen() { if (panel.open) void load(); }, open() {
         panel.open = true;

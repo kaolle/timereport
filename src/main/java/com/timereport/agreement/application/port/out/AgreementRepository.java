@@ -16,6 +16,7 @@ public interface AgreementRepository {
     List<AgreementAcceptance> history(UUID accountId);
     Optional<AgreementAcceptance> find(UUID accountId, UUID acceptanceId);
     boolean accepted(UUID accountId, AgreementTerms terms);
+    boolean hasOnlyEarlierAcceptances(UUID accountId, AgreementTerms terms);
     Optional<AgreementAcceptance> accept(UUID accountId, AgreementTerms terms, String companyName, String organizationNumber,
                                String representativeName, Instant acceptedAt, String subprocessorVersion);
 }

@@ -8,6 +8,8 @@ import {configureAppShell, configureNavigation, prepareOffline} from './app-shel
 import {configureInvoicingSettings} from './invoicing-settings.js';
 import {configureInvoicingAccess} from './invoicing-access.js';
 import {configureSubscription} from './subscription.js';
+import {configureAgreementEditor} from './agreement-editor.js';
+import {configureProcessingAgreement} from './processing-agreement.js';
 import {configureSubscriptionPricing} from './subscription-pricing.js';
 import {configureAccountTools, logout, requireAccount} from './auth.js';
 import {configureCommentSuggestions} from './comment-suggestions.js';
@@ -59,7 +61,11 @@ const monthlyReport = configureMonthlyReport({onCache: reloadLocal});
 const monthlyTodo = configureMonthlyTodo(currentAccount.accountId);
 const invoicingSettings = configureInvoicingSettings();
 const invoicingAccess = configureInvoicingAccess(() => invoicingSettings.refreshIfOpen());
-const subscription = configureSubscription();
+const processingAgreement = configureProcessingAgreement(() => void subscription.refreshIfOpen());
+const subscription = configureSubscription(processingAgreement.open);
+configureAgreementEditor(() => {
+    navigation.showView('administration');
+});
 const subscriptionPricing = configureSubscriptionPricing();
 
 const synchronization = configureSynchronization({
@@ -104,7 +110,10 @@ const navigation = configureNavigation(view => {
     if (view === 'report') void monthlyReport.refreshIfOpen();
     if (view === 'todo') monthlyTodo.open();
     if (view === 'invoicing') void invoicingAccess.refreshIfOpen();
-    if (view === 'account') void subscription.refreshIfOpen();
+    if (view === 'account') {
+        void subscription.refreshIfOpen();
+        processingAgreement.refreshIfOpen();
+    }
     if (view === 'administration') void subscriptionPricing.refreshIfOpen();
 });
 

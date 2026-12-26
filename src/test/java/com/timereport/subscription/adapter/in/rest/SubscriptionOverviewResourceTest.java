@@ -33,6 +33,10 @@ class SubscriptionOverviewResourceTest {
                     "prod_" + model, "price_" + model, "txr_" + model, account);
             execute("UPDATE subscription_price_selections SET price_model_id=? WHERE plan='MONTHLY'", selected);
             execute("INSERT INTO subscription_accounts(account_id,stripe_customer_id) VALUES (?,?)", account, "cus_" + account);
+            given().auth().oauth2(buyer.accessToken()).get("/api/subscription").then().statusCode(200)
+                    .body("portalAvailable", equalTo(false), "status", equalTo("NONE"));
+            given().auth().oauth2(buyer.accessToken()).post("/api/subscription/portal").then().statusCode(409)
+                    .body("code", equalTo("SUBSCRIPTION_CONFLICT"));
             execute("INSERT INTO subscription_agreements(id,account_id,stripe_subscription_id,plan,status,price_model_id,period_start,period_end) "
                     + "VALUES (?,?,?,'MONTHLY','ACTIVE',?,?,?)", UUID.randomUUID(), account, sub, old, now, end);
             execute("INSERT INTO subscription_paid_periods(id,account_id,stripe_invoice_id,stripe_subscription_id,period_start,period_end) "
@@ -43,6 +47,8 @@ class SubscriptionOverviewResourceTest {
                             "nextBillingAt", equalTo(end.toString()), "offers[0].id", equalTo(selected.toString()),
                             "offers[0].totalIncludingVat", equalTo(61.25f), "offers[0].stripePriceId", nullValue(),
                             "offers[0].createdBy", nullValue());
+            given().auth().oauth2(buyer.accessToken()).post("/api/subscription/portal").then().statusCode(503)
+                    .body("code", equalTo("BILLING_UNAVAILABLE"));
             given().auth().oauth2(other.accessToken()).get("/api/subscription").then().statusCode(200)
                     .body("currentPrice", nullValue(), "portalAvailable", equalTo(false), "paidUntil", nullValue());
             execute("UPDATE subscription_agreements SET cancel_at_period_end=true WHERE account_id=?", account);

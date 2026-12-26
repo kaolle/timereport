@@ -64,7 +64,7 @@ class InvoicingRolloutHttpTest {
                     .body(Map.of("plan", "MONTHLY")).post("/api/subscription/checkout")
                     .then().statusCode(503).body("code", equalTo("BILLING_UNAVAILABLE"));
             given().auth().oauth2(login.accessToken()).post("/api/subscription/portal")
-                    .then().statusCode(503).body("code", equalTo("BILLING_UNAVAILABLE"));
+                    .then().statusCode(409).body("code", equalTo("SUBSCRIPTION_CONFLICT"));
         } finally {
             try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement(
                     "DELETE FROM subscription_access_grants WHERE account_id = ?")) {

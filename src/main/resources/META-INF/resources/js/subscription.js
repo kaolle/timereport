@@ -4,7 +4,7 @@ const money = new Intl.NumberFormat('sv-SE', {style: 'currency', currency: 'SEK'
 const date = value => new Intl.DateTimeFormat('sv-SE', {dateStyle: 'long', timeZone: 'Europe/Stockholm'}).format(new Date(value));
 const period = plan => plan === 'MONTHLY' ? 'månad' : 'år';
 
-export function configureSubscription() {
+export function configureSubscription(openProcessingAgreement) {
     const $ = id => document.getElementById(id);
     const view = $('account-view');
     const panel = $('subscription-sandbox');
@@ -14,6 +14,8 @@ export function configureSubscription() {
     const manage = $('subscription-manage');
     const cancel = $('subscription-cancel');
     const showPrices = $('subscription-show-prices');
+    const agreementHelp = $('subscription-agreement-help');
+    const agreementButton = $('subscription-agreement-open');
     let pricesExpanded = false;
     let pending = false;
     let loading = false;
@@ -39,6 +41,7 @@ export function configureSubscription() {
         $('subscription-payment-pending').hidden = !paymentPending();
         const sandbox = latest?.sandboxCheckoutAvailable === true;
         const active = Boolean(hasCurrentSubscription());
+        const agreementBlock = sandbox && !active ? latest.checkoutBlockReason : null;
         showPrices.hidden = !sandbox || !active;
         showPrices.textContent = pricesExpanded ? 'Dölj nya priser' : 'Se nya priser';
         showPrices.setAttribute('aria-expanded', String(pricesExpanded));
@@ -47,14 +50,20 @@ export function configureSubscription() {
         $('subscription-price-help').textContent = 'De här priserna gäller nya köp. Ditt nuvarande pris ändras inte. Du kan köpa ett nytt abonnemang när ditt nuvarande abonnemang är avslutat och din betalda period har löpt ut.'
             + (latest?.portalAvailable && !latest.cancelAtPeriodEnd && latest.status !== 'CANCELED'
                 ? ' Säg upp via Hantera abonnemang för att stoppa nästa förnyelse.' : '');
-        monthly.hidden = yearly.hidden = active;
+        agreementHelp.hidden = !agreementBlock;
+        agreementButton.hidden = agreementBlock !== 'PROCESSING_AGREEMENT_REQUIRED';
+        agreementHelp.textContent = agreementBlock === 'PROCESSING_AGREEMENT_UNPUBLISHED'
+            ? 'Abonnemangsköp öppnar när biträdesavtalet har publicerats.'
+            : 'Godkänn villkoren och biträdesavtalet innan du går vidare till betalning.';
+        monthly.hidden = yearly.hidden = active || Boolean(agreementBlock);
     }
 
     function controls() {
         const active = hasCurrentSubscription();
         const unavailable = pending || loading || !checked || !navigator.onLine;
-        monthly.disabled = unavailable || active || !offers.some(offer => offer.plan === 'MONTHLY');
-        yearly.disabled = unavailable || active || !offers.some(offer => offer.plan === 'YEARLY');
+        const purchaseBlocked = unavailable || active || Boolean(latest?.checkoutBlockReason);
+        monthly.disabled = purchaseBlocked || !offers.some(offer => offer.plan === 'MONTHLY');
+        yearly.disabled = purchaseBlocked || !offers.some(offer => offer.plan === 'YEARLY');
         manage.disabled = cancel.disabled = unavailable;
         $('subscription-status-refresh').disabled = pending || loading || !navigator.onLine;
     }
@@ -122,9 +131,12 @@ export function configureSubscription() {
                 ? `Abonnemanget är uppsagt och förnyas inte. Betalt till ${date(subscription.paidUntil)}.`
                 : `Abonnemanget är betalt till ${date(subscription.paidUntil)} och förnyas automatiskt.`;
         } else if (state === 'CANCELED') {
-            status.textContent = 'Abonnemanget är avslutat. Du kan starta ett nytt abonnemang.';
+            status.textContent = subscription.checkoutBlockReason ? 'Abonnemanget är avslutat.'
+                : 'Abonnemanget är avslutat. Du kan starta ett nytt abonnemang.';
         } else if (subscription.ownerAccess) {
             status.textContent = 'Du har ägaråtkomst till Fakturering utan att köpa ett abonnemang.';
+        } else if (subscription.checkoutBlockReason) {
+            status.textContent = '';
         } else {
             status.textContent = sandbox ? 'Välj ett abonnemang för Fakturering. Tidregistrering och månadsrapport är gratis.'
                 : 'Abonnemangsköp är inte tillgängligt för ditt konto ännu. Du kan fortsätta registrera tid som vanligt.';
@@ -189,6 +201,7 @@ export function configureSubscription() {
             const response = await authenticatedFetch(path, {method: 'POST', cache: 'no-store', timeoutMs: 30000,
                 headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
             const result = await response.json().catch(() => ({}));
+            if (started === revision && result.code === 'PROCESSING_AGREEMENT_REQUIRED') openProcessingAgreement();
             if (!response.ok) throw new Error(result.message || (body ? 'Köpet kunde inte startas.' : 'Kundportalen kunde inte öppnas.'));
             const url = new URL(result.url);
             if (url.protocol !== 'https:' || url.hostname !== expectedHost || url.username || url.password)
@@ -206,6 +219,7 @@ export function configureSubscription() {
         if (!button.disabled && !button.hidden) void navigate('/api/subscription/portal', 'billing.stripe.com');
     });
     $('subscription-status-refresh').addEventListener('click', () => void refreshIfOpen(true));
+    agreementButton.addEventListener('click', openProcessingAgreement);
     showPrices.addEventListener('click', () => {
         pricesExpanded = !pricesExpanded;
         offerVisibility();

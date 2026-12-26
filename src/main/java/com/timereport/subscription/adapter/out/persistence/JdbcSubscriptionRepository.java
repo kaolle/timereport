@@ -15,7 +15,10 @@ public class JdbcSubscriptionRepository implements SubscriptionRepository {
     private static final String STATUS_SQL = """
             SELECT s.plan, COALESCE(s.status, 'NONE') AS status, s.grace_until,
                    s.cancel_at_period_end, s.price_model_id, s.period_end,
-                   EXISTS (SELECT 1 FROM subscription_accounts a WHERE a.account_id = requested.account_id AND a.stripe_customer_id IS NOT NULL) AS billing_account,
+                   s.stripe_subscription_id IS NOT NULL AND EXISTS (
+                       SELECT 1 FROM subscription_accounts a
+                       WHERE a.account_id = requested.account_id AND a.stripe_customer_id IS NOT NULL
+                   ) AS linked_billing_subscription,
                    (SELECT MAX(p.period_end) FROM subscription_paid_periods p
                     WHERE p.account_id = requested.account_id AND p.voided_at IS NULL
                       AND p.period_start <= CURRENT_TIMESTAMP) AS paid_until,
@@ -24,7 +27,7 @@ public class JdbcSubscriptionRepository implements SubscriptionRepository {
                              AND g.revoked_at IS NULL) AS owner_access
             FROM (SELECT ?::uuid AS account_id) requested
             LEFT JOIN LATERAL (
-                SELECT plan, status, grace_until, cancel_at_period_end, price_model_id, period_end
+                SELECT plan, status, grace_until, cancel_at_period_end, price_model_id, period_end, stripe_subscription_id
                 FROM subscription_agreements
                 WHERE account_id = requested.account_id
                 ORDER BY created_at DESC, id DESC
@@ -57,7 +60,7 @@ public class JdbcSubscriptionRepository implements SubscriptionRepository {
                         .ownerAccess(rows.getBoolean("owner_access"))
                         .priceModelId(rows.getObject("price_model_id", UUID.class))
                         .periodEnd(end == null ? null : end.toInstant())
-                        .billingAccount(rows.getBoolean("billing_account")).build();
+                        .linkedBillingSubscription(rows.getBoolean("linked_billing_subscription")).build();
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Kunde inte läsa abonnemangsstatus.", e);

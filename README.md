@@ -367,6 +367,32 @@ earlier migration scripts are unchanged. V9 adds the customer's contact email an
 stores the exact CC/BCC lists on each delivery attempt. For API clients, omitted
 or null copy lists use the defaults; explicit empty lists suppress those copies.
 
+## Allmänna villkor och underbiträden
+
+Tidrapporten levereras med [avtalsversion 2026-12-26](src/main/resources/agreements/PERSONUPPGIFTSBITRADESAVTAL.md)
+som innehåller allmänna villkor, dataskyddspolicy och personuppgiftsbiträdesavtal.
+De aktuella villkoren och listan över underbiträden kan läsas utan inloggning
+via `GET /api/terms` och `GET /api/subprocessors`. V25 lägger in den första
+förteckningen. Kontrollera bolag och behandlingsplatser mot driftsavtalen.
+
+Under **Konto → Allmänna villkor och biträdesavtal** godkänner kundens företrädare
+villkoren för företaget. Godkännandet anger företag, organisationsnummer, namn,
+kontots e-postadress, tidpunkt, avtalstext och versionen av underbiträdeslistan.
+Kunden kan ladda ner en kopia med den historiska förteckningen. Vid godkännande
+via API ska `POST /api/processing-agreement` innehålla `subprocessorVersion`
+från `subprocessors.version` i GET-svaret. Ett nytt godkännande med en inaktuell
+lista ger 409. Ett nytt Stripe-köp kräver godkännande av aktuell avtalsversion.
+
+Under **Administration** kan en administratör publicera en ny version av
+villkoren eller förteckningen. Båda använder egna versionsnamn. En ny lista
+kräver inget nytt godkännande. Meddela kunderna skriftligen innan ett underbiträde
+läggs till eller byts så att de hinner invända. Appen skickar inga sådana
+meddelanden automatiskt.
+
+En publicering i Administration har företräde framför kodversionen. Om båda
+`PROCESSING_AGREEMENT_VERSION` och `PROCESSING_AGREEMENT_TEXT` finns i miljön
+ersätter de kodversionen fram till första publiceringen i Administration.
+
 ## Subscriptions
 
 Subscription stage 1 now stores account-bound invoicing entitlements (migration V13).
@@ -379,6 +405,10 @@ entitlement; only the account ID from the verified session is used. The one-time
 grant and its verification/revocation procedure are documented in
 [SUBSCRIPTION_OWNER_ACCESS.md](SUBSCRIPTION_OWNER_ACCESS.md). The remaining steps are in
 [SUBSCRIPTION_IMPLEMENTATION_PLAN.md](SUBSCRIPTION_IMPLEMENTATION_PLAN.md).
+
+**Hantera abonnemang** is available once the account has a Stripe customer and a
+registered Stripe subscription. Accounts with a canceled subscription can view
+their billing history in the portal when they have billing access.
 
 Under **Konto → Abonnemang**, **Uppdatera abonnemangsstatus** calls
 `POST /api/subscription/refresh` to reconcile the authenticated account with Stripe
@@ -398,8 +428,8 @@ explains that a new subscription requires the current one to end and paid time t
 expire. Accounts eligible to buy see the purchase options directly.
 
 During the prelaunch rollout, `SUBSCRIPTION_INVOICING_OWNER_ONLY=true` (the default)
-restricts `/api/invoicing/*` and Stripe Checkout/Portal to accounts with an active
-`OWNER` grant. Other signed-in users see “Fakturering kommer snart” while time entry,
+restricts `/api/invoicing/*` to accounts with an active `OWNER` grant and eligible
+sandbox testers. Other signed-in users see “Fakturering kommer snart” while time entry,
 reports, and customer codes remain available. The read-only customer-code label lookup
 is exempt because time entry uses it. The subscription status response includes
 `invoicingAvailable` for the UI. Verify the owner grant before deploying this setting;
@@ -408,10 +438,11 @@ switch it off only when billing and customer access are ready to launch.
 To test a purchase with a separate, verified account while this rollout is active,
 look up its UUID with `SELECT id FROM accounts WHERE email = 'test@example.com';`
 and set `SUBSCRIPTION_SANDBOX_BUYER_ACCOUNT_IDS` to that UUID (comma-separated for
-more than one). Leave the variable unset otherwise. This permits only those accounts
-to use Stripe test Checkout and Portal during rollout. When sandbox Checkout is
-enabled, listed testers see purchase options under **Konto → Abonnemang** and
-can open **Fakturering** once they have a paid period or valid renewal grace.
+more than one). Every Stripe sandbox purchase requires an account on this list,
+including owners and accounts in an installation where owner-only invoicing is
+disabled. When sandbox Checkout is enabled, listed testers see purchase options
+under **Konto → Abonnemang** and can open **Fakturering** once they have a paid
+period or valid renewal grace.
 
 Stage 4 completes **Konto → Abonnemang**. It shows the account's existing price
 (including VAT), paid-through date, next renewal, and current offers for new purchases.

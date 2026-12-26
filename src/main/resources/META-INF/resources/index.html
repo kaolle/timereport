@@ -54,6 +54,8 @@
                 <p id="auth-password-help" class="field-help">Nya lösenord ska ha minst 15 tecken.</p></div>
             <button id="auth-submit" class="primary-button" type="submit" disabled>Logga in</button>
         </form>
+        <p class="field-help"><a href="/api/terms" target="_blank" rel="noopener">Allmänna villkor och dataskydd</a>
+            · <a href="/api/subprocessors" target="_blank" rel="noopener">Underbiträden</a></p>
         <p id="auth-status" role="status">Förbereder inloggning…</p>
         <button id="auth-link-retry" type="button" class="secondary-button" hidden>Försök igen</button>
         <a id="auth-complete-login" class="primary-button auth-complete-login" href="/?login=1" hidden>Fortsätt till inloggning</a>
@@ -185,6 +187,36 @@
                 </form>
                 <p id="appearance-status" role="status" aria-live="polite"></p>
             </section>
+            <section aria-labelledby="agreement-admin-title">
+                <h3 id="agreement-admin-title">Avtal och underbiträden</h3>
+                <button id="agreement-editor-open" type="button" class="secondary-button" aria-expanded="false" aria-controls="agreement-editor">Redigera allmänna villkor</button>
+                <p id="agreement-publication-status" role="status"></p>
+                <form id="agreement-editor" class="billing-form" hidden>
+                    <div class="field"><label for="agreement-publication-version">Ny avtalsversion</label>
+                        <input id="agreement-publication-version" maxlength="40" placeholder="Exempelvis 2026-12-01" required></div>
+                    <div class="field"><label for="agreement-publication-text">Avtalstext och bilagor</label>
+                        <p id="agreement-editor-help" class="field-help">En ny avtalsversion kräver ett nytt godkännande inför abonnemangsköp. Ändra listan över underbiträden separat.</p>
+                        <textarea id="agreement-publication-text" rows="16" maxlength="30000" aria-describedby="agreement-editor-help" required></textarea></div>
+                    <p id="agreement-publication-error" class="error-box" role="alert" tabindex="-1" hidden></p>
+                    <p id="agreement-publication-progress" role="status" hidden></p>
+                    <button id="agreement-publish" type="submit" class="primary-button">Publicera allmänna villkor</button>
+                </form>
+            </section>
+            <section aria-labelledby="subprocessors-admin-title">
+                <h3 id="subprocessors-admin-title">Underbiträden</h3>
+                <button id="subprocessors-editor-open" type="button" class="secondary-button" aria-expanded="false" aria-controls="subprocessors-editor">Redigera lista över underbiträden</button>
+                <p id="subprocessors-publication-status" role="status"></p>
+                <form id="subprocessors-editor" class="billing-form" hidden>
+                    <div class="field"><label for="subprocessors-publication-version">Ny version av listan</label>
+                        <input id="subprocessors-publication-version" maxlength="40" required></div>
+                    <div class="field"><label for="subprocessors-publication-text">Underbiträden och behandlingsplatser</label>
+                        <p id="subprocessors-editor-help" class="field-help">Ange bolag, uppdrag och behandlingsplats. Informera kunderna skriftligen i förväg om nya eller utbytta underbiträden så att de kan invända. Listan kan uppdateras utan nytt avtalsgodkännande.</p>
+                        <textarea id="subprocessors-publication-text" rows="12" maxlength="30000" aria-describedby="subprocessors-editor-help" required></textarea></div>
+                    <p id="subprocessors-publication-error" class="error-box" role="alert" tabindex="-1" hidden></p>
+                    <p id="subprocessors-publication-progress" role="status" hidden></p>
+                    <button id="subprocessors-publish" type="submit" class="primary-button">Publicera lista över underbiträden</button>
+                </form>
+            </section>
             <h3>Abonnemangspriser</h3>
             <p>Klicka på ett befintligt pris i listan för att redigera det, eller skapa ett nytt pris.
                 Uppdateringar gäller nya köp. Befintliga abonnemang behåller sitt pris.</p>
@@ -214,6 +246,28 @@
             <p id="account-email"></p>
             <button id="reauth" type="button" class="text-button">Logga in igen</button>
             <button id="logout" type="button" class="secondary-button">Logga ut</button>
+            <details id="processing-agreement">
+                <summary>Allmänna villkor och biträdesavtal</summary>
+                <p><a href="/api/terms" target="_blank" rel="noopener">Läs allmänna villkor, dataskyddspolicy och biträdesavtal</a></p>
+                <p><a href="/api/subprocessors" target="_blank" rel="noopener">Lista över underbiträden</a></p>
+                <p class="field-help">Godkänn avtalet för ditt företag innan du väljer abonnemang.</p>
+                <button type="button" class="secondary-button" id="agreement-admin-open" hidden>Öppna avtalsunderlag i Administration</button>
+                <p id="agreement-status" role="status"></p>
+                <ul id="agreement-history" hidden></ul>
+                <form id="agreement-form" hidden>
+                    <p id="agreement-version" class="field-help"></p>
+                    <pre id="agreement-text" class="agreement-text" tabindex="0" aria-label="Allmänna villkor och biträdesavtal"></pre>
+                    <details>
+                        <summary id="agreement-list-version">Underbiträden</summary>
+                        <pre class="agreement-text" id="agreement-list" tabindex="0"></pre>
+                    </details>
+                    <div class="field"><label for="agreement-company">Företagsnamn</label><input id="agreement-company" maxlength="200" autocomplete="organization" required></div>
+                    <div class="field"><label for="agreement-org">Organisationsnummer</label><input id="agreement-org" maxlength="40" required></div>
+                    <div class="field"><label for="agreement-representative">Ditt namn</label><input id="agreement-representative" maxlength="150" autocomplete="name" required></div>
+                    <label class="price-vat-option"><input id="agreement-authorized" type="checkbox" required> Jag är behörig att godkänna villkoren för företaget.</label>
+                    <button id="agreement-accept" type="submit" class="primary-button">Godkänn villkoren och biträdesavtalet</button>
+                </form>
+            </details>
             <section id="subscription-sandbox" class="subscription-sandbox" aria-labelledby="subscription-sandbox-title" tabindex="-1">
                 <h3 id="subscription-sandbox-title">Abonnemang</h3>
                 <p id="subscription-test-mode" class="field-help" hidden>Stripes testmiljö: inga riktiga pengar dras.</p>
@@ -227,6 +281,8 @@
                 <p id="subscription-price-help" class="field-help" hidden></p>
                 <p id="subscription-renewal-info" class="field-help" hidden>Betalas i förskott och förnyas automatiskt varje månad eller år.
                     Säg upp via Hantera abonnemang före nästa förnyelse; din redan betalda åtkomst gäller till periodens slut.</p>
+                <p id="subscription-agreement-help" class="field-help" hidden></p>
+                <button id="subscription-agreement-open" type="button" class="secondary-button" hidden>Visa avtalsvillkoren</button>
                 <div id="subscription-offers" class="subscription-offers" hidden>
                     <article class="subscription-offer">
                         <h4>Månadsabonnemang</h4>

@@ -32,6 +32,58 @@ async function openSubscription(page) {
     await expect(page.locator('#subscription-sandbox')).toBeVisible();
 }
 
+test('agreement acceptance unlocks checkout and can be downloaded from the account', async ({page, context}) => {
+    const terms = {version: '2026-12', digest: 'a'.repeat(64), text: 'Personuppgiftsbiträdesavtal för Tidrapporten.'};
+    let acceptance;
+    const state = await setup(page, context, {checkoutBlockReason: 'PROCESSING_AGREEMENT_REQUIRED'});
+    await context.route('**/api/subscription/checkout', route => acceptance
+        ? route.fulfill({json: {url: 'https://checkout.stripe.com/c/pay/test'}})
+        : route.fulfill({status: 409, json: {code: 'PROCESSING_AGREEMENT_REQUIRED', message: 'Godkänn biträdesavtalet.'}}));
+    await context.route('https://checkout.stripe.com/**', route =>
+        route.fulfill({contentType: 'text/html', body: '<h1>Checkout</h1>'}));
+    await context.route('**/api/processing-agreement', route => {
+        if (route.request().method() === 'GET')
+            return route.fulfill({json: {current: terms, subprocessors: {version: '2026-12-26', text: 'Neon'}, acceptances: acceptance ? [acceptance] : []}});
+        expect(route.request().postDataJSON()).toEqual({
+            version: terms.version, digest: terms.digest, subprocessorVersion: '2026-12-26', companyName: 'Testföretaget AB',
+            organizationNumber: '556000-0000', representativeName: 'Kontakt Test', authorized: true
+        });
+        acceptance = {id: 'receipt', version: terms.version, digest: terms.digest,
+            companyName: 'Testföretaget AB', acceptedAt: '2026-12-18T12:00:00Z'};
+        state.status.checkoutBlockReason = null;
+        return route.fulfill({json: acceptance});
+    });
+    await context.route('**/api/processing-agreement/receipt/copy', route =>
+        route.fulfill({contentType: 'text/plain', body: terms.text}));
+    await openSubscription(page);
+    await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
+    await page.getByRole('button', {name: 'Visa avtalsvillkoren', exact: true}).click();
+    await expect(page.locator('#agreement-text')).toHaveText(terms.text);
+    const form = page.locator('#agreement-form');
+    await form.getByLabel('Företagsnamn', {exact: true}).fill('Testföretaget AB');
+    await form.getByLabel('Organisationsnummer', {exact: true}).fill('556000-0000');
+    await form.getByLabel('Ditt namn', {exact: true}).fill('Kontakt Test');
+    await form.getByRole('checkbox', {name: /Jag är behörig/}).check();
+    await form.getByRole('button', {name: 'Godkänn villkoren och biträdesavtalet', exact: true}).click();
+    await expect(page.locator('#agreement-status')).toContainText('Du har godkänt');
+    await expect(page.locator('#agreement-form')).toBeHidden();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Ladda ner avtalet', exact: true}).click();
+    expect((await download).suggestedFilename()).toBe('Tidrapporten-avtal.txt');
+    await page.locator('#subscription-buy-monthly').click();
+    await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/test');
+});
+
+test('an unpublished agreement hides purchase controls and an account without a subscription has no portal', async ({page, context}) => {
+    const state = await setup(page, context, {checkoutBlockReason: 'PROCESSING_AGREEMENT_UNPUBLISHED'});
+    await openSubscription(page);
+    await expect(page.locator('#subscription-agreement-help')).toHaveText('Abonnemangsköp öppnar när biträdesavtalet har publicerats.');
+    await expect(page.locator('#subscription-buy-monthly')).toBeHidden();
+    await expect(page.locator('#subscription-buy-yearly')).toBeHidden();
+    await expect(page.getByRole('button', {name: 'Hantera abonnemang', exact: true})).toBeHidden();
+    expect(state.calls.some(call => call.path.endsWith('/checkout') || call.path.endsWith('/portal'))).toBe(false);
+});
+
 test('locked invoicing leads to mobile subscription prices, VAT and renewal terms before purchase', async ({page, context}) => {
     const state = await setup(page, context);
     await page.getByRole('button', {name: 'Fakturering', exact: true}).click();

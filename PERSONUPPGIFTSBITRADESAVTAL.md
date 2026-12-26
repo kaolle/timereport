@@ -1,0 +1,1 @@
+src/main/resources/agreements/PERSONUPPGIFTSBITRADESAVTAL.md

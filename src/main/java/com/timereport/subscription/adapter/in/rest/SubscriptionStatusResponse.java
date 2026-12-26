@@ -12,14 +12,14 @@ import java.util.List;
 public record SubscriptionStatusResponse(SubscriptionPlan plan, SubscriptionState status, Instant paidUntil,
                                          Instant graceUntil, boolean cancelAtPeriodEnd, boolean ownerAccess,
                                          boolean entitled, boolean invoicingAvailable, boolean sandboxCheckoutAvailable,
-                                         String invoicingBlockReason, Instant nextBillingAt, boolean portalAvailable,
+                                         String invoicingBlockReason, String checkoutBlockReason, Instant nextBillingAt, boolean portalAvailable,
                                          SubscriptionOfferResponse currentPrice, List<SubscriptionOfferResponse> offers) {
     public SubscriptionStatusResponse {
         offers = offers == null ? List.of() : List.copyOf(offers);
     }
     public static SubscriptionStatusResponse from(SubscriptionSnapshot snapshot, Instant now,
                                                   boolean invoicingAvailable, boolean sandboxCheckoutAvailable,
-                                                  String invoicingBlockReason, boolean billingAccess,
+                                                  String invoicingBlockReason, String checkoutBlockReason, boolean billingAccess,
                                                   SubscriptionOfferResponse currentPrice,
                                                   List<SubscriptionOfferResponse> offers) {
         return SubscriptionStatusResponse.builder().plan(snapshot.plan()).status(snapshot.state())
@@ -27,8 +27,9 @@ public record SubscriptionStatusResponse(SubscriptionPlan plan, SubscriptionStat
                 .cancelAtPeriodEnd(snapshot.cancelAtPeriodEnd()).ownerAccess(snapshot.ownerAccess())
                 .entitled(snapshot.canInvoiceAt(now)).invoicingAvailable(invoicingAvailable)
                 .sandboxCheckoutAvailable(sandboxCheckoutAvailable).invoicingBlockReason(invoicingBlockReason)
+                .checkoutBlockReason(checkoutBlockReason)
                 .nextBillingAt(snapshot.state() == SubscriptionState.ACTIVE && !snapshot.cancelAtPeriodEnd()
                         ? snapshot.periodEnd() : null)
-                .portalAvailable(billingAccess && snapshot.billingAccount()).currentPrice(currentPrice).offers(offers).build();
+                .portalAvailable(billingAccess && snapshot.linkedBillingSubscription()).currentPrice(currentPrice).offers(offers).build();
     }
 }

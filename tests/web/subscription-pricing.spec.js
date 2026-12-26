@@ -185,3 +185,45 @@ test('retrying activation after an update keeps the edit and reuses the same new
     expect(state.models).toHaveLength(2);
     expect(state.activations[0]).toBe(state.activations[1]);
 });
+
+test('admin opens the agreement template from Konto and publishes a completed version', async ({page, context}) => {
+    await setup(page, context);
+    let publication;
+    await context.route('**/api/processing-agreement', route => route.fulfill({json: {current: null, acceptances: []}}));
+    await context.route('**/api/admin/processing-agreement', route => {
+        if (route.request().method() === 'GET') return route.fulfill({json: {text: 'Utkast ⟦Kontakt⟧'}});
+        publication = route.request().postDataJSON();
+        if (publication.text.includes('⟦')) return route.fulfill({status: 400,
+            json: {message: 'Kontrollera rad 1 i avtalstexten.'}});
+        return route.fulfill({status: 201, json: publication});
+    });
+    await page.getByRole('button', {name: 'Konto', exact: true}).click();
+    const panel = page.locator('#processing-agreement');
+    expect(await panel.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('#subscription-sandbox')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    await panel.locator(':scope > summary').click();
+    await page.getByRole('button', {name: 'Öppna avtalsunderlag i Administration'}).click();
+    await expect(page.getByLabel('Avtalstext och bilagor')).toHaveValue('Utkast ⟦Kontakt⟧');
+    await page.getByLabel('Ny avtalsversion').fill('2026-12');
+    await page.getByRole('button', {name: 'Publicera allmänna villkor'}).click();
+    const error = page.locator('#agreement-publication-error');
+    await expect(error).toHaveText('Kontrollera rad 1 i avtalstexten.');
+    await expect(error).toBeFocused();
+    await expect(page.getByLabel('Ny avtalsversion')).toHaveValue('2026-12');
+    await expect(page.getByLabel('Avtalstext och bilagor')).toHaveValue('Utkast ⟦Kontakt⟧');
+    await page.getByLabel('Avtalstext och bilagor').fill('Granskad text med bilagor.');
+    await page.getByRole('button', {name: 'Publicera allmänna villkor'}).click();
+    await expect(page.locator('#agreement-publication-status')).toContainText('Version 2026-12 är publicerad');
+    expect(publication).toEqual({version: '2026-12', text: 'Granskad text med bilagor.'});
+    await context.route('**/api/admin/processing-agreement/subprocessors', route => {
+        if (route.request().method() === 'GET') return route.fulfill({json: {currentVersion: '2026-12-26', text: 'Neon'}});
+        publication = route.request().postDataJSON();
+        return route.fulfill({status: 201, json: publication});
+    });
+    await page.getByRole('button', {name: 'Redigera lista över underbiträden'}).click();
+    await expect(page.getByLabel('Underbiträden och behandlingsplatser')).toHaveValue('Neon');
+    await page.getByLabel('Ny version av listan').fill('2026-12-27');
+    await page.getByLabel('Underbiträden och behandlingsplatser').fill('Neon och Brevo');
+    await page.getByRole('button', {name: 'Publicera lista över underbiträden'}).click();
+    await expect(page.locator('#subprocessors-publication-status')).toContainText('2026-12-27');
+    expect(publication).toEqual({version: '2026-12-27', text: 'Neon och Brevo'});
+});

@@ -218,11 +218,19 @@ konton åtkomst. Standardvärdet är nu `true`; ta bort eventuella äldre `false
 `SUBSCRIPTION_INVOICING_OWNER_ONLY=true` är på som standard under testperioden.
 Den reserverar Fakturering för konton med aktiv `OWNER`-behörighet. Andra användare
 kan registrera tid och ser en ”kommer snart”-vy om de saknar teståtkomst.
-`SUBSCRIPTION_SANDBOX_BUYER_ACCOUNT_IDS` anger vilka testkonton som får köpa via
-Stripe i sandbox. Samma konton får öppna Fakturering när Checkout är aktiverat och
-de har en betald period eller giltig respittid efter en misslyckad förnyelse.
+`SUBSCRIPTION_SANDBOX_BUYER_ACCOUNT_IDS` måste innehålla varje konto som ska kunna
+köpa via Stripe i sandbox, inklusive ägarkonton som vill göra ett testköp. Kravet
+gäller även när ägarspärren för Fakturering är avstängd. Under utrullningen får
+testkontona öppna Fakturering när Checkout är aktiverat och de har en betald
+period eller giltig respittid efter en misslyckad förnyelse.
 Kontrollera att `kaolle@gmail.com` har en aktiv grant innan denna revision driftsätts;
 annars blir även ditt konto spärrat. Sätt flaggan till `false` först vid lansering.
+Avtalsversion 2026-12-26 ingår i bygget. V25 skapar den separata listan
+över underbiträden. Kontrollera `/api/terms` och `/api/subprocessors` efter
+driftsättning. Ändringar publiceras under **Administration** utan ny revision.
+Kunden godkänner villkoren under **Konto → Allmänna villkor och biträdesavtal**
+före ett nytt köp. Se README för prioritet mellan publicerade och inbyggda villkor.
+
 V14 lägger till spårning av Checkout-sessioners giltighet och färdigbehandlade köp.
 Den nya Stripe-integrationen är avstängd med `SUBSCRIPTION_CHECKOUT_ENABLED=false`.
 V15 lägger till databasroller och V16 lägger till prismodeller och valda månads-/årspriser.

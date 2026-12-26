@@ -27,6 +27,12 @@ Dependencies point inward: adapters depend on application contracts; application
 
 Each microservice owns its data and business capability. Communicate across services through explicit API or event contracts; avoid shared databases, cross-service table access, and shared domain implementations. Keep this repository one deployable service unless a split is explicitly requested.
 
+## Subprocessor Reviews
+
+- Review the subprocessor list when adding features or changing hosting, storage, email delivery, integrations or how customer data is handled. During development, repeat the review at least quarterly and whenever you learn of a supplier name change, merger or transfer of services.
+- Compare the current list at `GET /api/subprocessors` with the services actually used. Check each supplier’s legal name, role, processing locations and transfer safeguards against its official terms and data processing agreement. Distinguish a brand change from a change of legal entity. Flag details that require confirmation from the account holder.
+- Report the review date, sources and proposed corrections. Prepare a new list version in **Administration → Underbiträden** for approval. Preserve earlier versions and applied Flyway migrations. Before adding or replacing a subprocessor, remind the owner to notify customers in writing in time for them to object.
+
 ## Build, Test, and Development Commands
 
 Use JDK 21 and the checked-in Maven wrapper (`mvnw.cmd` on Windows).

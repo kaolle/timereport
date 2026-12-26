@@ -1,5 +1,8 @@
 package com.timereport.authentication;
 
+import com.timereport.authentication.application.port.out.AuthRepository;
+import com.timereport.authentication.application.port.out.Passwords;
+import com.timereport.authentication.domain.Account;
 import io.quarkus.mailer.MockMailbox;
 import com.timereport.mail.application.port.in.DispatchMail;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -18,6 +21,10 @@ public class AuthTestSupport {
     MockMailbox mailbox;
     @Inject
     DispatchMail dispatchMail;
+    @Inject
+    AuthRepository accounts;
+    @Inject
+    Passwords passwords;
 
     public record Login(String email, String accessToken, String refreshToken, String accountId) {
     }
@@ -29,6 +36,12 @@ public class AuthTestSupport {
         given().header("X-Requested-With", "timereport").contentType("application/json")
                 .body(Map.of("token", mailToken(email, "verify"), "password", PASSWORD))
                 .post("/api/auth/verify-email").then().statusCode(204);
+        return login(email, PASSWORD);
+    }
+
+    public Login loginVerifiedAccount(UUID accountId) {
+        String email = accountId + "@example.test";
+        accounts.save(Account.builder().id(accountId).email(email).passwordHash(passwords.hash(PASSWORD)).verified(true).build());
         return login(email, PASSWORD);
     }
 

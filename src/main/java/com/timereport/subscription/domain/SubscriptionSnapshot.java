@@ -9,7 +9,7 @@ import java.util.UUID;
 @Builder
 public record SubscriptionSnapshot(UUID accountId, SubscriptionPlan plan, SubscriptionState state,
                                    Instant paidUntil, Instant graceUntil, boolean cancelAtPeriodEnd,
-                                   boolean ownerAccess, UUID priceModelId, Instant periodEnd, boolean billingAccount) {
+                                   boolean ownerAccess, UUID priceModelId, Instant periodEnd, boolean linkedBillingSubscription) {
     public SubscriptionSnapshot {
         Objects.requireNonNull(accountId, "accountId is required");
         Objects.requireNonNull(state, "state is required");

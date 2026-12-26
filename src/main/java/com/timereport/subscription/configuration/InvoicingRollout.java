@@ -50,11 +50,14 @@ public class InvoicingRollout {
     }
 
     public boolean canStartSandboxCheckout(SubscriptionSnapshot subscription) {
-        return checkoutEnabled && canAccessSandboxBilling(subscription);
+        return checkoutEnabled && sandboxBuyerAccountIds.contains(subscription.accountId());
+    }
+
+    public boolean sandboxCheckoutEnabled() {
+        return checkoutEnabled;
     }
 
     public boolean canAccessSandboxBilling(SubscriptionSnapshot subscription) {
-        // Buying a subscription must remain possible before the account is entitled.
         return !ownerOnly || subscription.ownerAccess() || sandboxBuyerAccountIds.contains(subscription.accountId());
     }
 }
